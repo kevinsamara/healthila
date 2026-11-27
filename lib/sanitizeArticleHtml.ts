@@ -56,6 +56,12 @@ function unnestHeadings(html: string): string {
   return html;
 }
 
+/** Demote <h1> in body to <h2>: the article's own title is the page's H1, so
+ *  body H1s (from ChatGPT or Word paste) compete with it and look oversized. */
+function demoteH1(html: string): string {
+  return html.replace(/<(\/?)h1(\b[^>]*)>/gi, "<$1h2$2>");
+}
+
 /** Tag-level allowlist sanitiser. Strips disallowed tags, voids all attrs
  *  except allowlisted ones, forces safe href/src, and rewrites <a> to open
  *  external links safely. */
@@ -64,6 +70,7 @@ export function sanitizeArticleHtml(html: string): string {
   // Strip comments entirely.
   html = html.replace(/<!--[\s\S]*?-->/g, "");
   html = unnestHeadings(html);
+  html = demoteH1(html);
 
   // Walk tags. We rebuild attributes manually for allowlist discipline.
   return html.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (full, rawTag: string, rawAttrs: string) => {
