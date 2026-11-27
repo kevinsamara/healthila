@@ -31,7 +31,7 @@ export function CsWidget() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Chat dengan Hila, CS 24 Jam"
-        className="fixed right-4 bottom-20 z-40 flex h-12 items-center gap-2 rounded-full bg-leaf-700 py-1 pr-4 pl-1 text-sm font-bold text-white shadow-lg ring-1 shadow-black/15 ring-white/40 transition hover:scale-105 sm:right-6 sm:bottom-[5.5rem]"
+        className="hl-fab fixed right-4 bottom-20 z-40 flex h-12 items-center gap-2 rounded-full bg-leaf-700 py-1 pr-4 pl-1 text-sm font-bold text-white shadow-lg ring-1 shadow-black/15 ring-white/40 transition hover:scale-105 sm:right-6 sm:bottom-[5.5rem]"
       >
         <HilaAvatar className="h-10 w-10" /> CS 24 Jam
       </button>

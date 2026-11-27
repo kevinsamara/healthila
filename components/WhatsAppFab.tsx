@@ -7,7 +7,7 @@ export function WhatsAppFab() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat WhatsApp Healthila"
-      className="fixed right-4 bottom-4 z-40 flex h-14 items-center gap-2 rounded-full bg-[#25D366] px-4 font-semibold text-white shadow-lg shadow-black/15 transition hover:scale-105 sm:right-6 sm:bottom-6 sm:px-5"
+      className="hl-fab fixed right-4 bottom-4 z-40 flex h-14 items-center gap-2 rounded-full bg-[#25D366] px-4 font-semibold text-white shadow-lg shadow-black/15 transition hover:scale-105 sm:right-6 sm:bottom-6 sm:px-5"
     >
       <WhatsAppIcon className="h-6 w-6" />
       <span className="hidden sm:inline">Chat Kami</span>

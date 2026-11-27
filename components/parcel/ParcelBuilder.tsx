@@ -191,7 +191,8 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
   const groups = [...new Set(containers.map((c) => c.group))];
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_440px] lg:items-start">
+    // data-hide-fab: on phones the floating WhatsApp / CS buttons would cover "Lanjut" (globals.css).
+    <div data-hide-fab className="grid gap-8 lg:grid-cols-[1fr_440px] lg:items-start">
       {/* Steps */}
       <div>
         <ol className="flex flex-wrap gap-2">
@@ -214,7 +215,7 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
           ))}
         </ol>
 
-        <div className="mt-6 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-black/5 sm:p-8">
+        <div className="mt-6 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-black/5 sm:p-8">
           {step === 0 && (
             <Step title="Pilih wadah parcel" hint="Harga mulai dari — isi & jumlah buah menyesuaikan budget Kakak.">
               {groups.map((g) => (
@@ -261,7 +262,7 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
 
           {step === 1 && (
             <Step title="Untuk acara apa?">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
                 {OCCASIONS.map((o) => (
                   <Choice key={o.label} active={occasion === o.label} onClick={() => setOccasion(o.label)} icon={o.icon} label={o.label} />
                 ))}
@@ -627,19 +628,20 @@ function FruitFallback({ name }: { name: string }) {
 }
 
 function Choice({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: LucideIcon; label: string }) {
+  // Phones: icon above the label so long words (Anniversary, Corporate) get the full card width.
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex items-center gap-3 rounded-2xl p-4 text-left transition ${
+      className={`flex min-w-0 flex-col items-start gap-2 rounded-2xl p-3 text-left transition sm:flex-row sm:items-center sm:gap-3 sm:p-4 ${
         active ? "bg-plum-50 ring-2 ring-plum-500" : "bg-[#f7f6f2] ring-1 ring-transparent hover:ring-black/10"
       }`}
     >
-      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${active ? "bg-plum-700 text-white" : "bg-white text-plum-700"}`}>
-        <DynIcon icon={icon} className="h-6 w-6" strokeWidth={1.8} />
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-11 sm:w-11 ${active ? "bg-plum-700 text-white" : "bg-white text-plum-700"}`}>
+        <DynIcon icon={icon} className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.8} />
       </span>
-      <span className="font-bold text-ink">{label}</span>
+      <span className="min-w-0 text-[15px] leading-snug font-bold [overflow-wrap:anywhere] text-ink sm:text-base">{label}</span>
     </button>
   );
 }
