@@ -89,6 +89,7 @@ const TONES: Record<string, string> = {
   Kesehatan: "text-leaf-700",
   "Hadiah Sehat": "text-sun-500",
   "Tips Harian": "text-sky-600",
+  "Info Buah": "text-leaf-900",
   Resep: "text-coral-500",
   Promo: "text-plum-700",
 };
