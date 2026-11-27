@@ -40,6 +40,22 @@ function allowed(tag: string, attr: string) {
   return ALLOWED_ATTR["*"]!.has(attr);
 }
 
+/** Unwrap headings whose contents include block-level children (contentEditable
+ *  sometimes nests <p>/<div> inside a stale <h1>; without this the <p> inherits
+ *  heading colour/size via descendant selectors like `.prose-healthila h1 p`). */
+function unnestHeadings(html: string): string {
+  const BLOCK_RE = /<(p|div|ul|ol|blockquote|figure|hr|h[1-6])\b/i;
+  // Run multiple passes to handle nested cases.
+  for (let i = 0; i < 4; i++) {
+    const next = html.replace(/<(h[1-6])\b[^>]*>([\s\S]*?)<\/\1>/gi, (full, _tag, inner) => {
+      return BLOCK_RE.test(inner) ? inner : full;
+    });
+    if (next === html) break;
+    html = next;
+  }
+  return html;
+}
+
 /** Tag-level allowlist sanitiser. Strips disallowed tags, voids all attrs
  *  except allowlisted ones, forces safe href/src, and rewrites <a> to open
  *  external links safely. */
@@ -47,6 +63,7 @@ export function sanitizeArticleHtml(html: string): string {
   if (!html) return "";
   // Strip comments entirely.
   html = html.replace(/<!--[\s\S]*?-->/g, "");
+  html = unnestHeadings(html);
 
   // Walk tags. We rebuild attributes manually for allowlist discipline.
   return html.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (full, rawTag: string, rawAttrs: string) => {
