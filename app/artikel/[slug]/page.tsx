@@ -62,27 +62,34 @@ export default async function ArticlePage({
         <ArticleCover article={a} className="aspect-[21/9] rounded-3xl" />
       </div>
 
-      <div className="prose-healthila mx-auto max-w-3xl px-4 py-10 text-lg">
-        {a.excerpt && <p className="text-ink!">{a.excerpt}</p>}
-        {cleanHtml ? (
-          <div dangerouslySetInnerHTML={{ __html: cleanHtml }} />
-        ) : (
-          a.body.map((block, i) =>
-            block.startsWith("## ") ? (
-              <h2 key={i}>{block.slice(3)}</h2>
-            ) : block.startsWith("- ") ? (
-              <ul key={i}>
-                {block.split("\n").map((li) => (
-                  <li key={li}>{li.replace(/^- /, "")}</li>
-                ))}
-              </ul>
-            ) : (
-              <p key={i}>{block}</p>
-            ),
-          )
+      <div className="mx-auto max-w-3xl px-4 py-10 text-lg">
+        {a.excerpt && (
+          <p className="text-ink!" style={{ fontWeight: 500 }}>{a.excerpt}</p>
         )}
+        <div className="prose-healthila mt-6">
+          {cleanHtml ? (
+            <div dangerouslySetInnerHTML={{ __html: cleanHtml }} />
+          ) : (
+            a.body.map((block, i) =>
+              block.startsWith("## ") ? (
+                <h2 key={i}>{block.slice(3)}</h2>
+              ) : block.startsWith("- ") ? (
+                <ul key={i}>
+                  {block.split("\n").map((li) => (
+                    <li key={li}>{li.replace(/^- /, "")}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p key={i}>{block}</p>
+              ),
+            )
+          )}
+        </div>
+
+        {/* Buttons live OUTSIDE .prose-healthila so the body-style `a` rules
+            don't overwrite their colour / weight / underline. */}
         {a.related && (
-          <div className="not-prose mt-10">
+          <div className="mt-10">
             <Link
               href={a.related.href}
               className="inline-flex h-12 items-center rounded-full bg-leaf-700 px-6 text-base font-bold text-white hover:bg-leaf-900"
@@ -91,7 +98,7 @@ export default async function ArticlePage({
             </Link>
           </div>
         )}
-        <div className="not-prose mt-10 border-t border-leaf-700/10 pt-6">
+        <div className="mt-10 border-t border-leaf-700/10 pt-6">
           <p className="text-sm font-semibold text-ink">Suka artikel ini?</p>
           <p className="text-sm text-muted">Bagikan ke teman &amp; keluarga 👇</p>
           <ShareButton title={a.title} slug={a.slug} />
