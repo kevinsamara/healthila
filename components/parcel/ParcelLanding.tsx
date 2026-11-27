@@ -26,7 +26,7 @@ export async function ParcelHero({ parcels }: { parcels: Product[] }) {
       <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 md:grid-cols-[1.1fr_1fr] md:py-20">
         <div>
           <p className="inline-block rounded-full bg-white/15 px-3 py-1 text-xs font-bold tracking-wide uppercase">Parcel & hampers buah · Malang</p>
-          <h1 className="mt-4 text-5xl leading-[1.05] font-extrabold sm:text-6xl">Parcel buah yang bikin momen lebih berkesan</h1>
+          <h1 className="mt-4 text-5xl leading-[1.05] font-extrabold sm:text-6xl">Parcel buah Malang yang bikin momen lebih berkesan</h1>
           <p className="mt-4 max-w-xl text-lg text-white/90">
             Buah premium pilihan, dirangkai rapi oleh tim kami, lengkap dengan kartu ucapan. Kakak lihat fotonya dulu sebelum parcel dikirim.
           </p>

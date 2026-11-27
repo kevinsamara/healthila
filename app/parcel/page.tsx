@@ -10,9 +10,9 @@ import { waLink } from "@/lib/site";
 import { ShoppingBasket } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Parcel Buah & Hampers Malang",
+  title: "Parcel Buah Malang — Hampers Custom, Antar Same-Day",
   description:
-    "Parcel buah & hampers di Malang — dirangkai elegan untuk ulang tahun, get well soon, lamaran, Lebaran, Natal & Imlek. Bisa custom, foto sebelum kirim, antar same-day se-Malang.",
+    "Parcel buah Malang & hampers buah — dirangkai elegan untuk ulang tahun, get well soon, lamaran, Lebaran, Natal & Imlek. Bisa custom, foto sebelum kirim, antar same-day se-Malang.",
 };
 
 export default async function ParcelPage({ searchParams }: PageProps<"/parcel">) {

@@ -4,7 +4,7 @@ import { CategoryPage, categoryParams } from "@/components/CategoryPage";
 import { SeoBlock } from "@/components/SeoBlock";
 
 export const metadata: Metadata = {
-  title: "Toko Buah Malang — Buah Segar Online & Delivery",
+  title: "Buah Segar Malang — Beli Buah Online, Delivery se-Malang",
   description:
     "Toko buah online di Malang: apel, anggur, jeruk, pear, melon & buah impor pilihan, disortir dan dicek manisnya. Delivery buah se-Malang Raya, free ongkir s.d. 10rb untuk pesanan pertama.",
   alternates: { canonical: "/buah-segar" },

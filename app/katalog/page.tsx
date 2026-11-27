@@ -6,7 +6,7 @@ import { FilterSidebar } from "./FilterSidebar";
 import { applyFilters, facet, groupOf, isPromo, parseFilters, sortProducts, toQuery } from "./filters";
 
 export const metadata: Metadata = {
-  title: "Katalog Buah, Parcel & Jus — Toko Buah Malang",
+  title: "Katalog Produk — Buah, Parcel & Jus Malang",
   description: "Katalog lengkap buah segar, parcel buah, hampers, jus & dessert Healthila Malang. Harga terbaru, pesan online dan diantar ke rumah.",
 };
 

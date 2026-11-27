@@ -10,6 +10,7 @@ import { CtaBand, SectionTitle, Testimonials, WhyHealthila } from "@/components/
 import { HowToOrder } from "@/components/HowToOrder";
 import { HotAndFlash } from "@/components/HotAndFlash";
 import { ProductCard } from "@/components/ProductCard";
+import { SeoBlock } from "@/components/SeoBlock";
 import { getArticles } from "@/lib/articles";
 import { getBundles } from "@/lib/bundles";
 import { getProducts, getUpcomingFlash, promoRunning, type Product } from "@/lib/catalog";
@@ -161,6 +162,36 @@ export default async function Home() {
 
       <CtaBand />
       <AboutHealthila />
+      <SeoBlock
+        title="Toko buah Malang untuk buah segar, parcel buah & jus"
+        paragraphs={[
+          <>
+            Healthila adalah toko buah di Malang (Jl. Tidar Tengah No.15, Karangbesuki, Sukun) yang melayani pesanan online. Pilih{" "}
+            <Link href="/buah-segar" className="font-semibold text-leaf-700 underline">
+              buah segar
+            </Link>{" "}
+            lokal dan impor, rangkaian{" "}
+            <Link href="/parcel" className="font-semibold text-leaf-700 underline">
+              parcel buah Malang
+            </Link>{" "}
+            untuk ulang tahun, jenguk, lamaran, hari raya, sampai kebutuhan kantor, atau{" "}
+            <Link href="/jus-dessert" className="font-semibold text-leaf-700 underline">
+              jus cold-pressed
+            </Link>{" "}
+            tanpa gula & air tambahan.
+          </>,
+          <>
+            Buah disortir dan dicek manisnya sebelum dikirim. Pesanan diantar ke Kota Malang, Kota Batu, dan Kabupaten Malang sesuai jam antar
+            yang Kakak pilih, dengan pembayaran QRIS atau konfirmasi lewat WhatsApp.
+          </>,
+        ]}
+        faq={[
+          ["Di mana alamat toko buah Healthila di Malang?", "Jl. Tidar Tengah No.15, Karangbesuki, Kec. Sukun, Kota Malang. Kakak bisa datang langsung atau pesan online lewat healthila.id untuk diantar. Jam buka ada di halaman Kontak."],
+          ["Apakah Healthila mengantar buah ke Batu dan Kabupaten Malang?", "Bisa. Kami mengantar ke Kota Malang, Kota Batu, dan Kabupaten Malang. Ongkir dihitung otomatis dari alamat saat checkout."],
+          ["Bisa pesan parcel buah di Malang untuk dikirim hari ini?", "Parcel dari koleksi bisa same-day selama slot antar hari itu masih tersedia (batas jam pesan terlihat di keranjang). Untuk parcel custom atau jumlah banyak, pesan 2–7 hari sebelumnya."],
+          ["Bagaimana cara pesan buah online di Healthila?", "Pilih produk di website, masukkan ke keranjang, pilih tanggal dan jam antar, lalu bayar dengan QRIS atau konfirmasi pesanan lewat WhatsApp."],
+        ]}
+      />
     </>
   );
 }
