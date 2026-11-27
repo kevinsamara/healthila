@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { CsWidget } from "@/components/CsWidget";
@@ -10,6 +10,7 @@ import { BundlePopupLoader } from "@/components/BundlePopupLoader";
 import { StoreJsonLd } from "@/components/JsonLd";
 import { Analytics } from "@/components/Analytics";
 import { HideOnSaas } from "@/components/HideOnSaas";
+import { InstallCatcher } from "@/components/InstallApp";
 import { site } from "@/lib/site";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -51,6 +52,8 @@ export const metadata: Metadata = {
       ? { "facebook-domain-verification": process.env.FACEBOOK_DOMAIN_VERIFICATION }
       : undefined,
   },
+  // Home-screen shortcut on iPhone (app/manifest.ts covers Android).
+  appleWebApp: { capable: true, title: "Healthila", statusBarStyle: "default" },
   openGraph: {
     type: "website",
     locale: "id_ID",
@@ -58,6 +61,8 @@ export const metadata: Metadata = {
     url: "./",
   },
 };
+
+export const viewport: Viewport = { themeColor: "#007045" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -71,6 +76,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <HideOnSaas><LoginPrompt /></HideOnSaas>
         <HideOnSaas><BundlePopupLoader /></HideOnSaas>
         <HideOnSaas><StoreJsonLd /></HideOnSaas>
+        <InstallCatcher />
         <Analytics />
       </body>
     </html>

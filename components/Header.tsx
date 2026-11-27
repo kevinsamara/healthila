@@ -7,6 +7,7 @@ import { useState, useSyncExternalStore } from "react";
 import { ChevronDown } from "lucide-react";
 import { nav, type NavLink } from "@/lib/site";
 import { cartCount, useCart } from "@/lib/cart";
+import { InstallAppButton } from "@/components/InstallApp";
 
 // The httpOnly session cookie is invisible here; hl_auth is a plain hint set alongside it.
 const noop = () => () => {};
@@ -95,6 +96,7 @@ export function Header() {
           <Link href="/katalog" onClick={() => setOpen(false)} className="block py-3 text-base font-bold text-leaf-700">
             Lihat semua produk →
           </Link>
+          <InstallAppButton className="mb-2 mt-1 w-full justify-center rounded-full border border-leaf-200 bg-leaf-50 py-2.5 text-sm font-bold text-leaf-700" />
         </nav>
       )}
     </header>

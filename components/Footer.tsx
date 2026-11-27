@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { site, waLink } from "@/lib/site";
+import { InstallAppButton } from "@/components/InstallApp";
 
 export function Footer() {
   return (
@@ -58,6 +59,7 @@ export function Footer() {
               </Link>
             </li>
           </ul>
+          <InstallAppButton className="mt-5 rounded-full bg-lime-400 px-4 py-2 text-sm font-bold text-[#033d29] hover:bg-lime-300" />
         </div>
       </div>
       <div className="border-t border-white/10 py-5 text-center text-xs text-leaf-100">
