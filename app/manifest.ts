@@ -18,9 +18,13 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#fbf8f1",
     theme_color: "#007045",
     lang: "id",
+    // Same artwork as the site favicon (app/icon.png). The lime fills the
+    // square and the circle sits inside the safe zone, so it also works as a
+    // maskable icon (Android crops it to its own shape).
     icons: [
-      { src: "/favicon_io/android-chrome-192x192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/favicon_io/android-chrome-512x512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }
