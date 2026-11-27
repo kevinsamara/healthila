@@ -32,7 +32,7 @@ const ALLOWED_ATTR: Record<string, Set<string>> = {
 };
 
 const SAFE_URL = /^(https?:|mailto:|tel:|\/|#)/i;
-const SAFE_STYLE = /^((max-width|width|height|text-align)\s*:\s*[^;]+;?\s*)+$/i;
+const SAFE_STYLE = /^((max-width|width|height|text-align|font-size)\s*:\s*[^;]+;?\s*)+$/i;
 
 function allowed(tag: string, attr: string) {
   const perTag = ALLOWED_ATTR[tag];
