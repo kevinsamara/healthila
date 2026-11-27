@@ -10,7 +10,7 @@ import { BundlePopupLoader } from "@/components/BundlePopupLoader";
 import { StoreJsonLd } from "@/components/JsonLd";
 import { Analytics } from "@/components/Analytics";
 import { HideOnSaas } from "@/components/HideOnSaas";
-import { InstallCatcher } from "@/components/InstallApp";
+import { InstallCatcher, InstallPrompt } from "@/components/InstallApp";
 import { site } from "@/lib/site";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -75,6 +75,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <HideOnSaas><CsWidget /></HideOnSaas>
         <HideOnSaas><LoginPrompt /></HideOnSaas>
         <HideOnSaas><BundlePopupLoader /></HideOnSaas>
+        <HideOnSaas><InstallPrompt /></HideOnSaas>
         <HideOnSaas><StoreJsonLd /></HideOnSaas>
         <InstallCatcher />
         <Analytics />
