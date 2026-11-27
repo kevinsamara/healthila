@@ -17,7 +17,10 @@ export type Article = {
   readMinutes: number;
   cover: { url: string | null; emoji: string; gradient: string };
   related: { label: string; href: string } | null;
+  /** Legacy markdown-style blocks (paragraphs / "## " headings / "- " bullets). */
   body: string[];
+  /** Raw body as stored. Rich-editor output is HTML; legacy bodies are plain text. */
+  rawBody: string;
 };
 
 const THEMES: Record<string, string> = {
@@ -57,6 +60,7 @@ function toArticle(r: Row): Article {
       .split(/\n\s*\n/)
       .map((b) => b.trim())
       .filter(Boolean),
+    rawBody: r.body,
   };
 }
 

@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleCard, ArticleCover } from "@/components/ArticleCard";
+import { ShareButton } from "@/components/ShareButton";
 import { categoryTone, getArticle, getArticles } from "@/lib/articles";
+import { sanitizeArticleHtml } from "@/lib/sanitizeArticleHtml";
 
 export const revalidate = 3600;
 
@@ -28,6 +30,11 @@ export default async function ArticlePage({
     .filter((x) => x.slug !== a.slug)
     .slice(0, 2);
 
+  // Rich-editor output is HTML; legacy plain-text bodies get the old
+  // paragraph/heading/bullet parser so pre-rich articles keep reading well.
+  const isHtml = /<\w+[^>]*>/.test(a.rawBody);
+  const cleanHtml = isHtml ? sanitizeArticleHtml(a.rawBody) : null;
+
   return (
     <article>
       <div className="mx-auto max-w-3xl px-4 pt-10">
@@ -48,6 +55,7 @@ export default async function ArticlePage({
           })}{" "}
           · {a.readMinutes} menit baca
         </p>
+        <ShareButton title={a.title} slug={a.slug} />
       </div>
 
       <div className="mx-auto mt-8 max-w-4xl px-4">
@@ -55,19 +63,23 @@ export default async function ArticlePage({
       </div>
 
       <div className="prose-healthila mx-auto max-w-3xl px-4 py-10 text-lg">
-        <p className="text-ink!">{a.excerpt}</p>
-        {a.body.map((block, i) =>
-          block.startsWith("## ") ? (
-            <h2 key={i}>{block.slice(3)}</h2>
-          ) : block.startsWith("- ") ? (
-            <ul key={i}>
-              {block.split("\n").map((li) => (
-                <li key={li}>{li.replace(/^- /, "")}</li>
-              ))}
-            </ul>
-          ) : (
-            <p key={i}>{block}</p>
-          ),
+        {a.excerpt && <p className="text-ink!">{a.excerpt}</p>}
+        {cleanHtml ? (
+          <div dangerouslySetInnerHTML={{ __html: cleanHtml }} />
+        ) : (
+          a.body.map((block, i) =>
+            block.startsWith("## ") ? (
+              <h2 key={i}>{block.slice(3)}</h2>
+            ) : block.startsWith("- ") ? (
+              <ul key={i}>
+                {block.split("\n").map((li) => (
+                  <li key={li}>{li.replace(/^- /, "")}</li>
+                ))}
+              </ul>
+            ) : (
+              <p key={i}>{block}</p>
+            ),
+          )
         )}
         {a.related && (
           <div className="not-prose mt-10">
@@ -79,6 +91,11 @@ export default async function ArticlePage({
             </Link>
           </div>
         )}
+        <div className="not-prose mt-10 border-t border-leaf-700/10 pt-6">
+          <p className="text-sm font-semibold text-ink">Suka artikel ini?</p>
+          <p className="text-sm text-muted">Bagikan ke teman &amp; keluarga 👇</p>
+          <ShareButton title={a.title} slug={a.slug} />
+        </div>
       </div>
 
       {others.length > 0 && (
