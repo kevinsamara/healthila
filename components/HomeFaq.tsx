@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { waLink } from "@/lib/site";
+import { WhatsAppIcon } from "./WhatsAppFab";
 import { Hila } from "./Hila";
 import { JsonLd } from "./JsonLd";
 
 /**
- * Homepage FAQ, two columns: Hila + title + CS link on the left, questions on
- * the right (one column on phones). Answers target "toko buah / parcel buah
+ * Homepage FAQ panel: Hila + "Ada yang ingin Kakak tanyakan?" + WhatsApp and
+ * CS 24 Jam on the left, numbered questions on the right (stacked on phones). Answers target "toko buah / parcel buah
  * Malang" searches and are marked up as FAQPage — keep them factual.
  */
 const FAQ: [string, string][] = [
@@ -17,24 +19,41 @@ const FAQ: [string, string][] = [
 
 export function HomeFaq() {
   return (
-    <section className="bg-white">
-      <div className="mx-auto grid max-w-6xl items-start gap-8 px-4 py-16 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-12">
-        <div className="flex items-center gap-4 lg:flex-col lg:items-start">
-          <Hila pose="siap-membantu" className="w-24 shrink-0 sm:w-28 lg:w-44" />
+    <section className="bg-white px-4 pb-16">
+      <div className="relative mx-auto grid max-w-7xl items-center gap-8 overflow-hidden rounded-[2rem] bg-gradient-to-br from-leaf-50 via-white to-leaf-50 p-6 ring-1 ring-leaf-100 sm:p-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10">
+        <div className="pointer-events-none absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-leaf-100/70" />
+        <div className="pointer-events-none absolute -top-12 -right-8 h-32 w-32 rounded-full bg-leaf-100/70" />
+
+        <div className="relative flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
+          <Hila pose="siap-membantu" className="w-40 shrink-0 sm:w-52" />
           <div>
-            <h2 className="text-3xl font-extrabold text-ink sm:text-4xl">Pertanyaan yang sering ditanyakan</h2>
-            <p className="mt-2 text-muted">Masih ada pertanyaan lain?</p>
-            <Link href="/cs" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-leaf-700 px-4 py-2 text-sm font-bold text-white hover:bg-leaf-500">
-              Tanya CS 24 Jam
-              <ArrowRight className="h-4 w-4" aria-hidden />
+            <h2 className="text-4xl leading-[1.05] font-extrabold text-leaf-900">Ada yang ingin Kakak tanyakan?</h2>
+            <p className="mt-2 text-muted">Kami siap membantu Kakak menemukan buah favorit.</p>
+            <a
+              href={waLink()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex items-center gap-2 rounded-full bg-leaf-700 px-5 py-2.5 font-bold text-white shadow-sm hover:bg-leaf-500"
+            >
+              <WhatsAppIcon className="h-5 w-5" />
+              Chat WhatsApp Healthila
+            </a>
+            <Link href="/cs" className="mt-2.5 flex w-fit items-center gap-2 rounded-full bg-white px-3 py-1 text-sm font-semibold text-leaf-700 ring-1 ring-leaf-100 max-sm:mx-auto hover:bg-leaf-50">
+              <span className="h-2 w-2 rounded-full bg-leaf-500" aria-hidden />
+              Tanya Hila, CS 24 Jam
             </Link>
           </div>
         </div>
-        <div className="space-y-3">
-          {FAQ.map(([q, a]) => (
-            <details key={q} className="group rounded-2xl bg-cream p-4 ring-1 ring-leaf-100">
-              <summary className="cursor-pointer font-semibold text-ink">{q}</summary>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{a}</p>
+
+        <div className="relative space-y-3">
+          {FAQ.map(([q, a], i) => (
+            <details key={q} className="group rounded-2xl bg-white shadow-sm ring-1 ring-black/5">
+              <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 font-semibold text-ink [&::-webkit-details-marker]:hidden">
+                <span className="shrink-0 rounded-lg bg-leaf-50 px-2 py-0.5 text-sm font-bold text-leaf-700">{String(i + 1).padStart(2, "0")}</span>
+                <span className="min-w-0 flex-1">{q}</span>
+                <ChevronDown className="h-5 w-5 shrink-0 text-muted transition group-open:rotate-180" aria-hidden />
+              </summary>
+              <p className="px-4 pb-4 sm:pl-[3.6rem] text-sm leading-relaxed text-muted">{a}</p>
             </details>
           ))}
         </div>
