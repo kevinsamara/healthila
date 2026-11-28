@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CategoryPage, categoryParams } from "@/components/CategoryPage";
 import { Testimonials } from "@/components/HomeSections";
 import { OtherOccasions } from "@/components/OtherOccasions";
+import { TrustedPartners } from "@/components/parcel/TrustedPartners";
 import { ParcelFaq, ParcelHero, ParcelPromises, ParcelSteps } from "@/components/parcel/ParcelLanding";
 import { WhatsAppIcon } from "@/components/WhatsAppFab";
 import { getProducts } from "@/lib/catalog";
@@ -31,6 +32,7 @@ export default async function ParcelPage({ searchParams }: PageProps<"/parcel">)
         beforeGrid: (
           <>
             <ParcelPromises />
+            <TrustedPartners />
             <div className="mx-auto max-w-7xl px-4">
               <OtherOccasions />
             </div>
