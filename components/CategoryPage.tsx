@@ -115,10 +115,12 @@ export async function CategoryPage({
 
       <div id="koleksi" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-10">
         {config.gridTitle && (
-          <h2 className="mb-6 text-center text-3xl font-extrabold text-ink sm:text-4xl">
+          <h2 className="mb-6 text-center text-3xl font-extrabold text-ink sm:text-4xl lg:text-left">
             {config.gridTitle}
           </h2>
         )}
+        {/* Phones & tablets: chips above the grid. Desktop: filters in a sticky sidebar. */}
+        <div className="lg:hidden">
         <div className="flex flex-wrap items-center justify-center gap-2">
           {groups.length > 1 && (
             <>
@@ -192,22 +194,99 @@ export async function CategoryPage({
           </div>
         )}
 
+        </div>
+
+        <div className="lg:mt-4 lg:grid lg:grid-cols-[230px_minmax(0,1fr)] lg:items-start lg:gap-8">
+          <aside className="sticky top-36 hidden max-h-[calc(100vh-10rem)] space-y-5 overflow-y-auto overscroll-contain rounded-3xl bg-white p-5 ring-1 ring-black/5 lg:block">
+            {groups.length > 1 && (
+              <SideGroup title="Jenis">
+                <SideLink href={href({ jenis: "" })} active={!jenis}>Semua</SideLink>
+                {groups.map((g) => (
+                  <SideLink key={g} href={href({ jenis: g })} active={jenis === g}>{g}</SideLink>
+                ))}
+              </SideGroup>
+            )}
+            {config.giftFilters && occasions.length > 0 && (
+              <SideGroup title="Momen">
+                <SideLink href={href({ momen: "" })} active={!momen}>Semua</SideLink>
+                {occasions.map((o) => (
+                  <SideLink key={o.key} href={href({ momen: momen === o.key ? "" : o.key })} active={momen === o.key}>
+                    <DynIcon icon={o.icon} className="h-4 w-4 shrink-0" />
+                    {o.label}
+                  </SideLink>
+                ))}
+              </SideGroup>
+            )}
+            {config.giftFilters && (
+              <SideGroup title="Harga">
+                <SideLink href={href({ harga: "" })} active={!band}>Semua</SideLink>
+                {PRICE_BANDS.map((b) => (
+                  <SideLink key={b.key} href={href({ harga: band?.key === b.key ? "" : b.key })} active={band?.key === b.key}>
+                    {b.label}
+                  </SideLink>
+                ))}
+              </SideGroup>
+            )}
+            <Link
+              href={href({ tersedia: !tersedia })}
+              scroll={false}
+              role="switch"
+              aria-checked={tersedia}
+              className="flex items-center justify-between gap-3 border-t border-black/5 pt-4 text-sm font-semibold text-ink"
+            >
+              Hanya yang tersedia
+              <span className={`relative h-5 w-9 shrink-0 rounded-full transition ${tersedia ? "bg-leaf-700" : "bg-black/15"}`}>
+                <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${tersedia ? "left-[1.125rem]" : "left-0.5"}`} />
+              </span>
+            </Link>
+          </aside>
+
+          <div>
         {products.length === 0 ? (
-          <p className="mt-16 text-center text-muted">
+          <p className="mt-16 text-center text-muted lg:mt-10">
             Belum ada produk di pilihan ini.
           </p>
         ) : (
-          <div className="mt-10 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="mt-10 grid grid-cols-2 gap-4 sm:gap-6 lg:mt-0 lg:grid-cols-3">
             {products.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
           </div>
         )}
 
+          </div>
+        </div>
+
         {config.extra}
       </div>
       {config.after}
     </>
+  );
+}
+
+function SideGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="mb-2 text-xs font-bold tracking-wider text-muted uppercase">{title}</p>
+      <ul className="space-y-0.5">{children}</ul>
+    </div>
+  );
+}
+
+function SideLink({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
+  return (
+    <li>
+      <Link
+        href={href}
+        scroll={false}
+        aria-current={active || undefined}
+        className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${
+          active ? "bg-leaf-700 text-white" : "text-ink hover:bg-leaf-50 hover:text-leaf-700"
+        }`}
+      >
+        {children}
+      </Link>
+    </li>
   );
 }
 

@@ -29,7 +29,7 @@ export function TrustedPartners() {
         <p className="text-sm font-bold tracking-wide text-leaf-500 uppercase">Healthila Gifts untuk perusahaan</p>
         <h2 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">Dipercaya oleh banyak mitra</h2>
         <p className="mx-auto mt-2 max-w-xl text-muted">
-          Parcel buah Healthila sudah dikirim untuk bank, BUMN, instansi, dan perusahaan di Malang dan sekitarnya.
+          Parcel buah Healthila sudah dikirim untuk bank, BUMN, instansi, dan perusahaan di Malang, Jawa Timur, dan seluruh Indonesia.
         </p>
       </div>
 
