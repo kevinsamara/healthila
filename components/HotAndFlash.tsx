@@ -1,5 +1,6 @@
 "use client";
 
+import { displayPrice } from "@/lib/price";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -255,6 +256,8 @@ function HotColumn({ products }: { products: Product[] }) {
 }
 
 function HotCard({ p }: { p: Product }) {
+  // Products sold only in packagings (variants) have no base price: show the cheapest option.
+  const { price, was } = displayPrice(p);
   return (
     <Link
       href={`/produk/${p.slug}`}
@@ -277,8 +280,10 @@ function HotCard({ p }: { p: Product }) {
       {/* Dimensi sama persis dengan FlashCard. */}
       <div className="flex flex-col gap-1 overflow-hidden p-2">
         <p className="line-clamp-2 h-8 overflow-hidden text-[12px] leading-tight text-ink">{p.name}</p>
-        <div className="flex h-8 items-center overflow-hidden">
-          {p.price != null && <PriceButton>{rupiah(p.price)}</PriceButton>}
+        <div className="flex h-8 items-center gap-1.5 overflow-hidden">
+          {price != null && p.packagings.length > 1 && <span className="shrink-0 text-[10px] text-muted">mulai</span>}
+          {price != null && <PriceButton>{rupiah(price)}</PriceButton>}
+          {was != null && <span className="shrink-0 whitespace-nowrap text-[10px] text-muted line-through">{rupiah(was)}</span>}
         </div>
       </div>
     </Link>
