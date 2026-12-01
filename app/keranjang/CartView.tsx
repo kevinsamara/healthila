@@ -25,7 +25,7 @@ import { applyRedeemToWebOrder, checkVoucher, confirmOnlyNames, getCheckoutProfi
 import { CartRedeemBanner } from "./CartRedeemBanner";
 import { NATAL_FREE_DELIVERY, natalShippingDiscount } from "@/lib/natal";
 import { type OngkirState, useOngkir } from "./useOngkir";
-import { AlarmClock, Bike, Cake, CalendarX, Ticket, Truck } from "lucide-react";
+import { AlarmClock, Bike, Cake, CalendarX, Headphones, Leaf, ShieldCheck, Ticket, Trash2, Truck } from "lucide-react";
 
 type Form = {
   name: string;
@@ -108,15 +108,23 @@ export function CartView({ slots, bundleRules = {} }: { slots: DeliverySlot[]; b
 
   if (items.length === 0) {
     return (
-      <div className="mt-12 rounded-3xl bg-white p-10 text-center ring-1 ring-leaf-100">
-        <Hila pose="siap-membantu" className="mx-auto mb-3 w-40" />
-        <p className="text-lg font-semibold text-ink">Keranjang masih kosong</p>
-        <p className="mt-1 text-muted">Yuk pilih buah segar favorit Anda.</p>
-        <Link href="/katalog" className="mt-6 inline-block rounded-full bg-leaf-700 px-6 py-3 font-bold text-white hover:bg-leaf-900">
-          Lihat Katalog
-        </Link>
-      </div>
+      <>
+        <h1 className="text-2xl font-extrabold tracking-tight text-leaf-900 sm:text-3xl">Keranjang Belanja</h1>
+        <div className="mt-8 rounded-3xl bg-white p-10 text-center ring-1 ring-leaf-100">
+          <Hila pose="siap-membantu" className="mx-auto mb-3 w-40" />
+          <p className="text-lg font-semibold text-ink">Keranjang masih kosong</p>
+          <p className="mt-1 text-muted">Yuk pilih buah segar favorit Anda.</p>
+          <Link href="/katalog" className="mt-6 inline-block rounded-full bg-leaf-700 px-6 py-3 font-bold text-white hover:bg-leaf-900">
+            Lihat Katalog
+          </Link>
+        </div>
+      </>
     );
+  }
+
+  const totalItemCount = items.reduce((n, i) => n + i.qty, 0);
+  function askClear() {
+    if (typeof window !== "undefined" && window.confirm("Kosongkan keranjang? Semua produk akan dihapus.")) clearCart();
   }
 
   function checkout(e: React.FormEvent) {
@@ -225,9 +233,38 @@ export function CartView({ slots, bundleRules = {} }: { slots: DeliverySlot[]; b
   };
 
   return (
-    <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <ul className="h-fit divide-y divide-leaf-100 rounded-3xl bg-white ring-1 ring-leaf-100">
-        {items.map((i) => {
+    <form onSubmit={checkout}>
+      {/* Cart header */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-leaf-900 sm:text-3xl">Keranjang Belanja</h1>
+          <p className="mt-1 text-sm text-muted">
+            {totalItemCount} produk pilihan — tinggal selangkah lagi menuju buah segar di meja Kakak.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/katalog"
+            className="inline-flex h-10 items-center rounded-full border border-leaf-200 bg-white px-4 text-sm font-semibold text-leaf-700 hover:border-leaf-500"
+          >
+            + Lanjut belanja
+          </Link>
+          <button
+            type="button"
+            onClick={askClear}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-plum-700 hover:bg-plum-50"
+          >
+            <Trash2 className="h-4 w-4" />
+            Kosongkan
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-7 xl:gap-8">
+        {/* ─────────── LEFT: products + delivery + trust ─────────── */}
+        <div className="min-w-0 space-y-6">
+          <ul className="h-fit divide-y divide-leaf-100 rounded-3xl bg-white ring-1 ring-leaf-100">
+            {items.map((i) => {
           // Server-side rules override stale localStorage snapshot (admin bisa
           // edit max/min kapan saja; cart lama tetap enforce angka terbaru).
           const rule = i.bundleId ? bundleRules[i.bundleId] : undefined;
@@ -299,167 +336,224 @@ export function CartView({ slots, bundleRules = {} }: { slots: DeliverySlot[]; b
         })}
       </ul>
 
-      <form onSubmit={checkout} className="h-fit min-w-0 rounded-3xl bg-white p-5 ring-1 ring-leaf-100 sm:p-6">
-        <h2 className="text-lg font-bold text-ink">Detail pesanan</h2>
-        {profile ? (
-          <Field label="No. WhatsApp pemesan" hint="Terverifikasi — pesanan tersimpan di akun Anda.">
-            <input value={profile.phone} readOnly className={`${input} bg-leaf-50 text-muted`} />
-          </Field>
-        ) : (
-          <Field label="No. WhatsApp pemesan *" hint="Untuk konfirmasi pesanan & riwayat belanja Anda.">
-            <input value={form.phone} onChange={set("phone")} inputMode="tel" autoComplete="tel" placeholder="0812 3456 7890" className={input} />
-            <span className="mt-1 block text-xs font-normal text-muted">
-              Sudah pernah pesan?{" "}
-              <Link href="/masuk?next=/keranjang" className="font-semibold text-leaf-700 hover:underline">
-                Masuk
-              </Link>{" "}
-              untuk memakai alamat tersimpan.
-            </span>
-          </Field>
-        )}
-        <Field label="Nama penerima *">
-          <input value={form.name} onChange={set("name")} autoComplete="name" className={input} />
-        </Field>
-        {profile && profile.addresses.length > 1 && (
-          <div className="mt-4">
-            <p className="text-sm font-medium text-ink">Alamat tersimpan</p>
-            <div className="mt-1 space-y-1">
-              {profile.addresses.slice(0, 5).map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => setForm((f) => ({ ...f, address: a.address, name: a.recipient ?? f.name }))}
-                  className={`block w-full rounded-xl px-3 py-2 text-left text-xs ring-1 ${
-                    form.address === a.address ? "bg-leaf-50 ring-leaf-500" : "ring-leaf-100 hover:ring-leaf-200"
-                  }`}
-                >
-                  <span className="font-semibold text-ink">{a.recipient ?? "Alamat"}</span>
-                  <span className="mt-0.5 line-clamp-2 block text-muted">{a.address}</span>
-                </button>
-              ))}
+          {/* Delivery & contact */}
+          <section className="h-fit min-w-0 rounded-3xl bg-white p-5 ring-1 ring-leaf-100 sm:p-6">
+            <h2 className="text-lg font-bold text-ink">Pengiriman &amp; kontak</h2>
+            <p className="mt-0.5 text-sm text-muted">Isi data penerima supaya buah sampai tepat waktu.</p>
+            <div className="mt-2 grid grid-cols-1 gap-x-5 md:grid-cols-2">
+              {profile ? (
+                <Field label="No. WhatsApp pemesan" hint="Terverifikasi — pesanan tersimpan di akun Anda.">
+                  <input value={profile.phone} readOnly className={`${input} bg-leaf-50 text-muted`} />
+                </Field>
+              ) : (
+                <Field label="No. WhatsApp pemesan *" hint="Untuk konfirmasi pesanan & riwayat belanja Anda.">
+                  <input value={form.phone} onChange={set("phone")} inputMode="tel" autoComplete="tel" placeholder="0812 3456 7890" className={input} />
+                  <span className="mt-1 block text-xs font-normal text-muted">
+                    Sudah pernah pesan?{" "}
+                    <Link href="/masuk?next=/keranjang" className="font-semibold text-leaf-700 hover:underline">
+                      Masuk
+                    </Link>{" "}
+                    untuk memakai alamat tersimpan.
+                  </span>
+                </Field>
+              )}
+              <Field label="Nama penerima *">
+                <input value={form.name} onChange={set("name")} autoComplete="name" className={input} />
+              </Field>
             </div>
-          </div>
-        )}
-        <Field label="Alamat pengiriman *">
-          <textarea value={form.address} onChange={set("address")} rows={3} autoComplete="street-address" className={input} />
-        </Field>
-        <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
-        <Field
-          label="Tanggal kirim"
-          hint={
-            form.date
-              ? "Minggu libur, tidak ada pengiriman."
-              : instant
-                ? "Kosong = secepatnya; waktu kirim dikonfirmasi admin. Minggu libur."
-                : `Kosong = dikirim ${dayLabel(nextDeliveryDate())}. Minggu libur, tidak ada pengiriman.`
-          }
-        >
-          <input type="date" value={form.date} onChange={setDate} min={today()} className={input} />
-          {dateError && (
-            <span role="alert" className="mt-1 flex items-center gap-1 text-xs font-semibold text-plum-700">
-              <CalendarX className="h-3.5 w-3.5" />
-              {dateError}
-            </span>
-          )}
-        </Field>
-        {!instant && (
-          <SlotPicker slots={slots} date={form.date} value={form.slot} onChange={(slot) => setForm((f) => ({ ...f, slot }))} />
-        )}
-        <Field label="Catatan">
-          <textarea value={form.notes} onChange={set("notes")} rows={2} placeholder="Mis. pilih yang matang, kartu ucapan…" className={input} />
-        </Field>
-
-        {/* Tebus Murah banner — muncul otomatis saat subtotal cart sudah
-            lewat threshold salah satu offer. Klik → push item ke cart dgn
-            flag isRedeem. Setelah placeOrder, server append line dgn harga
-            tebus via web_redeem_add_to_order. */}
-        <CartRedeemBanner cart={items} />
-
-        <div className="mt-6 space-y-1.5 border-t border-leaf-100 pt-4 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted">Subtotal</span>
-            <span className="font-semibold text-ink">{rupiah(total)}</span>
-          </div>
-          {appliedVoucher && (
-            <div className="flex justify-between text-leaf-700">
-              <span>Voucher {appliedVoucher.code}</span>
-              <span className="font-semibold">−{rupiah(appliedVoucher.discount)}</span>
-            </div>
-          )}
-          <OngkirLines
-            instantApp={instant ? form.app ?? "ojol" : null}
-            ongkir={ongkir}
-            subtotal={total - (appliedVoucher?.discount ?? 0)}
-            freeLeft={profile?.freeShippingLeft}
-            natalDiscount={natal && !instant ? natalShippingDiscount(form.date || nextDeliveryDate(), ongkir.loading ? null : ongkir.fee) : 0}
-          />
-        </div>
-        <VoucherField
-          subtotal={total}
-          applied={appliedVoucher}
-          onApply={(v) => setVoucher(v ? { ...v, subtotal: total } : null)}
-        />
-        {confirmOnly.length > 0 ? (
-          <div className="mt-4 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50">
-            <p className="font-semibold">Pembayaran setelah konfirmasi admin</p>
-            <p className="mt-0.5 text-xs text-muted">
-              {confirmOnly.join(", ")} dijual per buah utuh atau potong, jadi berat & total final dikonfirmasi admin dulu via WhatsApp. Setelah itu
-              baru pembayaran — tidak bisa QRIS langsung.
-            </p>
-          </div>
-        ) : instant ? (
-          <div className="mt-4 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50">
-            <p className="font-semibold">Pembayaran setelah konfirmasi admin</p>
-            <p className="mt-0.5 text-xs text-muted">
-              Pengiriman instan dipesankan admin lewat aplikasi {form.app ?? "pilihan Kakak"}. Ongkir mengikuti tarif aplikasi saat itu, jadi total
-              dikonfirmasi dulu via WhatsApp — tidak bisa QRIS langsung.
-            </p>
-          </div>
-        ) : ongkir.fee != null && !ongkir.loading ? (
-          <div className="mt-4 space-y-2">
-            <p className="text-sm font-medium text-ink">Pembayaran</p>
-            {(
-              [
-                ["qris", "Bayar sekarang via QRIS", "Semua bank & e-wallet. Pesanan langsung diproses setelah pembayaran dicek."],
-                ["wa", "Konfirmasi via WhatsApp", "Admin konfirmasi total & cara bayar lewat chat."],
-              ] as const
-            ).map(([k, title, text]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setPayChoice(k)}
-                className={`block w-full rounded-xl px-3 py-2.5 text-left ring-1 ${payChoice === k ? "bg-leaf-50 ring-leaf-500" : "ring-leaf-100 hover:ring-leaf-200"}`}
+            {profile && profile.addresses.length > 1 && (
+              <div className="mt-4">
+                <p className="text-sm font-medium text-ink">Alamat tersimpan</p>
+                <div className="mt-1 grid gap-1 sm:grid-cols-2">
+                  {profile.addresses.slice(0, 5).map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, address: a.address, name: a.recipient ?? f.name }))}
+                      className={`block w-full rounded-xl px-3 py-2 text-left text-xs ring-1 ${
+                        form.address === a.address ? "bg-leaf-50 ring-leaf-500" : "ring-leaf-100 hover:ring-leaf-200"
+                      }`}
+                    >
+                      <span className="font-semibold text-ink">{a.recipient ?? "Alamat"}</span>
+                      <span className="mt-0.5 line-clamp-2 block text-muted">{a.address}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <Field label="Alamat pengiriman *">
+              <textarea value={form.address} onChange={set("address")} rows={3} autoComplete="street-address" className={input} />
+            </Field>
+            <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
+            <div className="grid grid-cols-1 gap-x-5 md:grid-cols-2">
+              <Field
+                label="Tanggal kirim"
+                hint={
+                  form.date
+                    ? "Minggu libur, tidak ada pengiriman."
+                    : instant
+                      ? "Kosong = secepatnya; waktu kirim dikonfirmasi admin. Minggu libur."
+                      : `Kosong = dikirim ${dayLabel(nextDeliveryDate())}. Minggu libur, tidak ada pengiriman.`
+                }
               >
-                <span className="flex items-center gap-2 text-sm font-semibold text-ink">
-                  <span className={`h-3.5 w-3.5 rounded-full border-2 ${payChoice === k ? "border-leaf-700 bg-leaf-700" : "border-leaf-300"}`} />
-                  {title}
-                </span>
-                <span className="mt-0.5 block pl-5.5 text-xs text-muted">{text}</span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-1 text-xs text-muted">Ongkir final & pembayaran dikonfirmasi admin via WhatsApp.</p>
-        )}
-        {instant ? null : natal ? <NatalDeliveryNote /> : <FreeShippingNote left={profile?.freeShippingLeft} />}
-        <TotebagHint subtotal={total} />
+                <input type="date" value={form.date} onChange={setDate} min={today()} className={input} />
+                {dateError && (
+                  <span role="alert" className="mt-1 flex items-center gap-1 text-xs font-semibold text-plum-700">
+                    <CalendarX className="h-3.5 w-3.5" />
+                    {dateError}
+                  </span>
+                )}
+              </Field>
+              <Field label="Catatan">
+                <textarea value={form.notes} onChange={set("notes")} rows={2} placeholder="Mis. pilih yang matang, kartu ucapan…" className={input} />
+              </Field>
+            </div>
+            {!instant && (
+              <SlotPicker slots={slots} date={form.date} value={form.slot} onChange={(slot) => setForm((f) => ({ ...f, slot }))} />
+            )}
+          </section>
 
-        {error && (
-          <p className="mt-4 rounded-xl bg-plum-50 px-3 py-2 text-sm font-medium text-plum-700" role="alert">
-            {error}
-          </p>
-        )}
-        <button
-          disabled={pending}
-          className="mt-5 h-12 w-full rounded-full bg-leaf-700 font-bold text-white hover:bg-leaf-900 disabled:opacity-60"
-        >
-          {pending ? "Menyimpan pesanan…" : payQris ? "Buat Pesanan & Bayar QRIS" : "Buat Pesanan"}
-        </button>
-        <button type="button" onClick={clearCart} className="mt-3 w-full text-sm text-muted hover:text-plum-700">
-          Kosongkan keranjang
-        </button>
-      </form>
-    </div>
+          <TrustStrip />
+        </div>
+
+        {/* ─────────── RIGHT: sticky summary sidebar ─────────── */}
+        <aside className="h-fit space-y-4 lg:sticky lg:top-24">
+          {/* Tebus Murah card — pindah ke sidebar supaya terlihat tanpa scroll. */}
+          <CartRedeemBanner cart={items} />
+
+          <section className="rounded-3xl bg-white p-5 ring-1 ring-leaf-100 sm:p-6">
+            <h2 className="text-lg font-bold text-ink">Ringkasan Pesanan</h2>
+            <div className="mt-3 space-y-1.5 border-t border-leaf-100 pt-4 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted">Subtotal ({totalItemCount} item)</span>
+                <span className="font-semibold text-ink">{rupiah(total)}</span>
+              </div>
+              {appliedVoucher && (
+                <div className="flex justify-between text-leaf-700">
+                  <span>Voucher {appliedVoucher.code}</span>
+                  <span className="font-semibold">−{rupiah(appliedVoucher.discount)}</span>
+                </div>
+              )}
+              <OngkirLines
+                instantApp={instant ? form.app ?? "ojol" : null}
+                ongkir={ongkir}
+                subtotal={total - (appliedVoucher?.discount ?? 0)}
+                freeLeft={profile?.freeShippingLeft}
+                natalDiscount={natal && !instant ? natalShippingDiscount(form.date || nextDeliveryDate(), ongkir.loading ? null : ongkir.fee) : 0}
+              />
+            </div>
+            <VoucherField
+              subtotal={total}
+              applied={appliedVoucher}
+              onApply={(v) => setVoucher(v ? { ...v, subtotal: total } : null)}
+            />
+            {confirmOnly.length > 0 ? (
+              <div className="mt-4 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50">
+                <p className="font-semibold">Pembayaran setelah konfirmasi admin</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {confirmOnly.join(", ")} dijual per buah utuh atau potong, jadi berat & total final dikonfirmasi admin dulu via WhatsApp. Setelah itu
+                  baru pembayaran — tidak bisa QRIS langsung.
+                </p>
+              </div>
+            ) : instant ? (
+              <div className="mt-4 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50">
+                <p className="font-semibold">Pembayaran setelah konfirmasi admin</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  Pengiriman instan dipesankan admin lewat aplikasi {form.app ?? "pilihan Kakak"}. Ongkir mengikuti tarif aplikasi saat itu, jadi total
+                  dikonfirmasi dulu via WhatsApp — tidak bisa QRIS langsung.
+                </p>
+              </div>
+            ) : ongkir.fee != null && !ongkir.loading ? (
+              <div className="mt-4 space-y-2">
+                <p className="text-sm font-medium text-ink">Pembayaran</p>
+                {(
+                  [
+                    ["qris", "Bayar sekarang via QRIS", "Semua bank & e-wallet. Pesanan langsung diproses setelah pembayaran dicek."],
+                    ["wa", "Konfirmasi via WhatsApp", "Admin konfirmasi total & cara bayar lewat chat."],
+                  ] as const
+                ).map(([k, title, text]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setPayChoice(k)}
+                    className={`block w-full rounded-xl px-3 py-2.5 text-left ring-1 ${payChoice === k ? "bg-leaf-50 ring-leaf-500" : "ring-leaf-100 hover:ring-leaf-200"}`}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <span className={`h-3.5 w-3.5 rounded-full border-2 ${payChoice === k ? "border-leaf-700 bg-leaf-700" : "border-leaf-300"}`} />
+                      {title}
+                    </span>
+                    <span className="mt-0.5 block pl-5.5 text-xs text-muted">{text}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-muted">Ongkir final & pembayaran dikonfirmasi admin via WhatsApp.</p>
+            )}
+            {instant ? null : natal ? <NatalDeliveryNote /> : <FreeShippingNote left={profile?.freeShippingLeft} />}
+            <TotebagHint subtotal={total} />
+
+            {error && (
+              <p className="mt-4 rounded-xl bg-plum-50 px-3 py-2 text-sm font-medium text-plum-700" role="alert">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={pending}
+              className="mt-5 hidden h-12 w-full rounded-full bg-leaf-700 font-bold text-white hover:bg-leaf-900 disabled:opacity-60 lg:block"
+            >
+              {pending ? "Menyimpan pesanan…" : payQris ? "Buat Pesanan & Bayar QRIS" : "Buat Pesanan"}
+            </button>
+            <p className="mt-3 hidden text-center text-[11px] text-muted lg:block">
+              Dengan melanjutkan, Kakak menyetujui ketentuan belanja Healthila.
+            </p>
+          </section>
+        </aside>
+      </div>
+
+      {/* Mobile sticky checkout bar */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-leaf-100 bg-white/95 px-4 py-3 shadow-[0_-6px_20px_rgba(6,75,53,0.08)] backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-[1400px] items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-medium text-muted">Total belanja</p>
+            <p className="truncate text-lg font-extrabold text-leaf-900">{rupiah(total - (appliedVoucher?.discount ?? 0))}</p>
+          </div>
+          <button
+            type="submit"
+            disabled={pending}
+            className="h-12 shrink-0 rounded-full bg-leaf-700 px-6 font-bold text-white hover:bg-leaf-900 disabled:opacity-60"
+          >
+            {pending ? "Menyimpan…" : payQris ? "Bayar QRIS" : "Buat Pesanan"}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+function TrustStrip() {
+  const items: Array<{ icon: React.ComponentType<{ className?: string }>; title: string; text: string }> = [
+    { icon: Truck, title: "Pengiriman cepat", text: "Pagi, siang, sore atau instan via ojol." },
+    { icon: ShieldCheck, title: "Kualitas terjamin", text: "Buah tidak segar? Dapat ganti rugi." },
+    { icon: Leaf, title: "Selalu segar", text: "Dipilih langsung tiap pagi dari supplier mitra." },
+    { icon: Headphones, title: "CS responsif", text: "Admin stand-by di WhatsApp setiap hari." },
+  ];
+  return (
+    <section className="rounded-3xl bg-leaf-50/60 p-5 ring-1 ring-leaf-100">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+        {items.map((i) => (
+          <div key={i.title} className="flex items-start gap-2.5">
+            <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-leaf-700 ring-1 ring-leaf-200">
+              <i.icon className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-ink">{i.title}</p>
+              <p className="text-[11px] leading-snug text-muted">{i.text}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
