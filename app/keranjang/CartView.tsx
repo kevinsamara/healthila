@@ -26,6 +26,9 @@ import { CartRedeemBanner } from "./CartRedeemBanner";
 import { NATAL_FREE_DELIVERY, natalShippingDiscount } from "@/lib/natal";
 import { type OngkirState, useOngkir } from "./useOngkir";
 import { AlarmClock, Bike, Cake, CalendarX, Headphones, Leaf, ShieldCheck, Ticket, Trash2, Truck } from "lucide-react";
+import type { Product } from "@/lib/catalog";
+import { QuickAdd } from "@/components/QuickAdd";
+import { displayPrice } from "@/lib/price";
 
 type Form = {
   name: string;
@@ -48,7 +51,7 @@ export type BundleRule = {
 
 const BUYER_KEY = "healthila_buyer";
 
-export function CartView({ slots, bundleRules = {} }: { slots: DeliverySlot[]; bundleRules?: Record<string, BundleRule> }) {
+export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: DeliverySlot[]; bundleRules?: Record<string, BundleRule>; recs?: Product[] }) {
   const items = useCart();
   const [form, setForm] = useState<Form>({ name: "", phone: "", address: "", date: "", notes: "", slot: null, ship: "kurir", app: null });
   const [dateError, setDateError] = useState<string | null>(null);
@@ -336,6 +339,8 @@ export function CartView({ slots, bundleRules = {} }: { slots: DeliverySlot[]; b
         })}
       </ul>
 
+          <Recommendations recs={recs} cart={items} />
+
           {/* Delivery & contact */}
           <section className="h-fit min-w-0 rounded-3xl bg-white p-5 ring-1 ring-leaf-100 sm:p-6">
             <h2 className="text-lg font-bold text-ink">Pengiriman &amp; kontak</h2>
@@ -528,6 +533,53 @@ export function CartView({ slots, bundleRules = {} }: { slots: DeliverySlot[]; b
         </div>
       </div>
     </form>
+  );
+}
+
+function Recommendations({ recs, cart }: { recs: Product[]; cart: CartItem[] }) {
+  // Hide produk yg sudah ada di cart (match by productId; abaikan bundle lines).
+  const inCart = new Set(cart.filter((c) => !c.bundleId && !c.isRedeem).map((c) => c.productId));
+  const visible = recs.filter((p) => !inCart.has(p.id)).slice(0, 4);
+  if (visible.length === 0) return null;
+  return (
+    <section className="rounded-3xl bg-white p-5 ring-1 ring-leaf-100 sm:p-6">
+      <div className="mb-4 flex items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-ink">Mungkin Kamu Juga Suka</h2>
+          <p className="mt-0.5 text-sm text-muted">Pilihan segar yang sering dibeli bareng.</p>
+        </div>
+        <Link href="/katalog" className="shrink-0 text-sm font-semibold text-leaf-700 hover:underline">
+          Lihat semua →
+        </Link>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {visible.map((p) => {
+          const { price, was } = displayPrice(p);
+          return (
+            <div key={p.id} className="flex flex-col overflow-hidden rounded-2xl ring-1 ring-leaf-100 transition hover:ring-leaf-300">
+              <Link href={`/produk/${p.slug}`} className="relative block aspect-square bg-leaf-50">
+                {p.photo_url && (
+                  <Image src={p.photo_url} alt={p.name} fill sizes="(min-width: 640px) 20vw, 50vw" className="object-cover" unoptimized />
+                )}
+              </Link>
+              <div className="flex flex-1 flex-col gap-1 p-3">
+                <Link href={`/produk/${p.slug}`} className="line-clamp-2 text-sm font-semibold text-ink hover:text-leaf-700">
+                  {p.name}
+                </Link>
+                <p className="text-sm">
+                  {was != null && <span className="mr-1 text-xs text-muted line-through">{rupiah(was)}</span>}
+                  <span className="font-bold text-leaf-900">{price != null ? rupiah(price) : "—"}</span>
+                  {p.packagings.length > 1 && <span className="ml-1 text-[11px] font-medium text-muted">mulai</span>}
+                </p>
+                <div className="mt-auto pt-2">
+                  <QuickAdd product={p} />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
