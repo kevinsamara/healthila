@@ -10,27 +10,6 @@ import { webRpc, WebRpcError, webSecret } from "@/lib/web-rpc";
 
 const CRM_URL = (process.env.CRM_URL || "https://crm.healthila.id").replace(/\/$/, "");
 
-/** Tambah 1 line item "tebus murah" ke order. Server RPC validate
- *  subtotal ≥ min, offer aktif, anti-duplicate. Lalu rekalkulasi total +
- *  web_pay_amount QRIS. */
-export async function addRedeemTebus(
-  code: string, key: string | null, offerId: string
-): Promise<{ ok: true; new_amount: number; product_name: string } | { ok: false; error: string }> {
-  try {
-    const r = await webRpc<{ ok: true; new_amount: number; product_name: string; tebus_price: number }>(
-      "web_redeem_add_to_order",
-      { p_code: code, p_key: key && key.length <= 64 ? key : null, p_offer_id: offerId }
-    );
-    revalidatePath(`/bayar/${code}`);
-    return { ok: true, new_amount: r.new_amount, product_name: r.product_name };
-  } catch (e) {
-    return {
-      ok: false,
-      error: e instanceof WebRpcError && e.friendly ? e.message : "Gagal menambah tebus murah, coba lagi.",
-    };
-  }
-}
-
 /** Apply voucher ke order invoice preview. Immediate consume: discount
  *  langsung terpotong + voucher ter-catat sudah dipakai. */
 export async function applyBayarVoucher(

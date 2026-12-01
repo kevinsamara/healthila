@@ -25,7 +25,7 @@ import { applyRedeemToWebOrder, checkVoucher, confirmOnlyNames, getCheckoutProfi
 import { CartRedeemBanner } from "./CartRedeemBanner";
 import { NATAL_FREE_DELIVERY, natalShippingDiscount } from "@/lib/natal";
 import { type OngkirState, useOngkir } from "./useOngkir";
-import { AlarmClock, Bike, Cake, CalendarX, Headphones, Leaf, ShieldCheck, Ticket, Trash2, Truck } from "lucide-react";
+import { AlarmClock, Bike, Cake, CalendarX, Headphones, Leaf, Lock, ShieldCheck, Ticket, Trash2, Truck, Wallet } from "lucide-react";
 import type { Product } from "@/lib/catalog";
 import { QuickAdd } from "@/components/QuickAdd";
 import { displayPrice } from "@/lib/price";
@@ -469,27 +469,32 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                 </p>
               </div>
             ) : ongkir.fee != null && !ongkir.loading ? (
-              <div className="mt-4 space-y-2">
-                <p className="text-sm font-medium text-ink">Pembayaran</p>
-                {(
-                  [
-                    ["qris", "Bayar sekarang via QRIS", "Semua bank & e-wallet. Pesanan langsung diproses setelah pembayaran dicek."],
-                    ["wa", "Konfirmasi via WhatsApp", "Admin konfirmasi total & cara bayar lewat chat."],
-                  ] as const
-                ).map(([k, title, text]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setPayChoice(k)}
-                    className={`block w-full rounded-xl px-3 py-2.5 text-left ring-1 ${payChoice === k ? "bg-leaf-50 ring-leaf-500" : "ring-leaf-100 hover:ring-leaf-200"}`}
-                  >
-                    <span className="flex items-center gap-2 text-sm font-semibold text-ink">
-                      <span className={`h-3.5 w-3.5 rounded-full border-2 ${payChoice === k ? "border-leaf-700 bg-leaf-700" : "border-leaf-300"}`} />
-                      {title}
-                    </span>
-                    <span className="mt-0.5 block pl-5.5 text-xs text-muted">{text}</span>
-                  </button>
-                ))}
+              <div className="mt-5">
+                <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink">
+                  <Wallet className="h-4 w-4 text-leaf-700" />
+                  Metode Pembayaran
+                </p>
+                <div className="space-y-2">
+                  <PayOption
+                    selected={payChoice === "qris"}
+                    onClick={() => setPayChoice("qris")}
+                    title="QRIS"
+                    subtitle="Semua bank & e-wallet, verifikasi otomatis"
+                    badge="Direkomendasikan"
+                    logo={<Image src="/icons/qris.svg" alt="QRIS" width={56} height={22} className="h-6 w-auto" unoptimized />}
+                  />
+                  <PayOption
+                    selected={payChoice === "wa"}
+                    onClick={() => setPayChoice("wa")}
+                    title="Konfirmasi via WhatsApp"
+                    subtitle="Admin konfirmasi total & cara bayar lewat chat"
+                    logo={
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-leaf-50">
+                        <Image src="/icons/whatsapp.svg" alt="WhatsApp" width={20} height={20} className="h-5 w-5" unoptimized />
+                      </span>
+                    }
+                  />
+                </div>
               </div>
             ) : (
               <p className="mt-1 text-xs text-muted">Ongkir final & pembayaran dikonfirmasi admin via WhatsApp.</p>
@@ -505,12 +510,14 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
             <button
               type="submit"
               disabled={pending}
-              className="mt-5 hidden h-12 w-full rounded-full bg-leaf-700 font-bold text-white hover:bg-leaf-900 disabled:opacity-60 lg:block"
+              className="mt-5 hidden h-13 w-full items-center justify-center gap-2 rounded-full bg-leaf-700 py-3.5 text-base font-bold text-white hover:bg-leaf-900 disabled:opacity-60 lg:flex"
             >
+              <Lock className="h-4 w-4" strokeWidth={2.5} />
               {pending ? "Menyimpan pesanan…" : payQris ? "Buat Pesanan & Bayar QRIS" : "Buat Pesanan"}
             </button>
-            <p className="mt-3 hidden text-center text-[11px] text-muted lg:block">
-              Dengan melanjutkan, Kakak menyetujui ketentuan belanja Healthila.
+            <p className="mt-3 hidden items-center justify-center gap-1.5 text-center text-xs text-muted lg:flex">
+              <ShieldCheck className="h-3.5 w-3.5 text-leaf-700" />
+              Pesananmu aman, data tersimpan di akun Healthila.
             </p>
           </section>
         </aside>
@@ -533,6 +540,54 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         </div>
       </div>
     </form>
+  );
+}
+
+function PayOption({
+  selected,
+  onClick,
+  title,
+  subtitle,
+  badge,
+  logo,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  title: string;
+  subtitle: string;
+  badge?: string;
+  logo: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left ring-1 transition ${
+        selected ? "bg-leaf-50 ring-2 ring-leaf-700" : "bg-white ring-leaf-100 hover:ring-leaf-300"
+      }`}
+    >
+      <span
+        aria-hidden
+        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+          selected ? "border-leaf-700" : "border-leaf-200"
+        }`}
+      >
+        {selected && <span className="h-2.5 w-2.5 rounded-full bg-leaf-700" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-semibold text-ink">{title}</span>
+          {badge && (
+            <span className="rounded-full bg-leaf-700 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
+              {badge}
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 block text-xs text-muted">{subtitle}</span>
+      </span>
+      <span className="shrink-0">{logo}</span>
+    </button>
   );
 }
 
