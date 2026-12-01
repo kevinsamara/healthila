@@ -59,6 +59,7 @@ export function CartRedeemBanner({ cart }: { cart: CartItem[] }) {
         {visible.map((o) => (
           <button
             key={o.id}
+            type="button"
             onClick={() => pick(o)}
             className="group flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left ring-1 ring-amber-200 hover:bg-amber-50"
           >
