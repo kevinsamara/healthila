@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { Gift } from "lucide-react";
+import { Gift, Plus } from "lucide-react";
 import { rupiah } from "@/lib/format";
 import { addItem, type CartItem } from "@/lib/cart";
 import { getCartRedeemOffers, type CartRedeemOffer } from "./actions";
@@ -60,7 +60,7 @@ export function CartRedeemBanner({ cart }: { cart: CartItem[] }) {
           <button
             key={o.id}
             onClick={() => pick(o)}
-            className="flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left ring-1 ring-amber-200 hover:bg-amber-50"
+            className="group flex w-full items-center gap-3 rounded-xl bg-white p-3 text-left ring-1 ring-amber-200 hover:bg-amber-50"
           >
             {o.productPhoto && (
               <Image src={o.productPhoto} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-lg object-cover" unoptimized />
@@ -76,7 +76,12 @@ export function CartRedeemBanner({ cart }: { cart: CartItem[] }) {
                 <span className="font-semibold text-leaf-700">hemat {rupiah(o.savings)}</span>
               </p>
             </div>
-            <span className="shrink-0 rounded-full bg-coral-600 px-3 py-1.5 text-xs font-bold text-white">+ Tebus</span>
+            <span
+              aria-label="Tambah tebus murah"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-coral-600 text-white ring-2 ring-white/60 transition group-hover:bg-coral-700"
+            >
+              <Plus className="h-5 w-5" strokeWidth={3} />
+            </span>
           </button>
         ))}
       </div>
