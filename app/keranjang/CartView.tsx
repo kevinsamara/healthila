@@ -299,11 +299,12 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
                 <div className="flex h-9 items-center rounded-full ring-1 ring-leaf-200">
-                  <button aria-label="Kurangi" onClick={() => setQty(i.key, i.qty - 1)} className="h-9 w-9 text-leaf-700">
+                  <button type="button" aria-label="Kurangi" onClick={() => setQty(i.key, i.qty - 1)} className="h-9 w-9 text-leaf-700">
                     −
                   </button>
                   <span className="min-w-12 text-center text-sm font-semibold">{qtyLabel(i.qty, i.unitLabel)}</span>
                   <button
+                    type="button"
                     aria-label="Tambah"
                     onClick={() => setQty(i.key, i.qty + 1)}
                     disabled={effMax != null && i.qty >= effMax}
@@ -312,7 +313,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                     +
                   </button>
                 </div>
-                <button onClick={() => setQty(i.key, 0)} className="text-sm text-plum-700 hover:underline">
+                <button type="button" onClick={() => setQty(i.key, 0)} className="text-sm text-plum-700 hover:underline">
                   Hapus
                 </button>
                 {effMax != null && i.qty >= effMax && (
