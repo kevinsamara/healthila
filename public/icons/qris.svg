@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 28" role="img" aria-label="QRIS">
+  <g fill="#064B35">
+    <rect x="0" y="0" width="12" height="12" rx="1"/>
+    <rect x="2.5" y="2.5" width="7" height="7" fill="#fff"/>
+    <rect x="4.5" y="4.5" width="3" height="3"/>
+    <rect x="15" y="0" width="4" height="4"/>
+    <rect x="0" y="15" width="4" height="4"/>
+    <rect x="7" y="15" width="4" height="4"/>
+    <rect x="0" y="22" width="4" height="4"/>
+    <rect x="7" y="22" width="4" height="4"/>
+  </g>
+  <text x="23" y="21" font-family="Helvetica Neue, Arial Black, Arial, sans-serif" font-weight="900" font-size="17" fill="#064B35" letter-spacing="0.5">QRIS</text>
+  <text x="66" y="10" font-family="Arial, sans-serif" font-weight="700" font-size="6" fill="#064B35">®</text>
+</svg>
