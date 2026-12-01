@@ -97,3 +97,37 @@ export async function getQrisPayment(code: string, key: string | null): Promise<
     return null;
   }
 }
+
+/** Redeem (tebus murah) offer yg eligible utk order ini — fetched from
+ *  web_redeem_eligible_for_order RPC. Server-side only. */
+export type RedeemOfferEligible = {
+  id: string;
+  productId: string;
+  productName: string;
+  productPhoto: string | null;
+  packagingId: string | null;
+  packagingName: string | null;
+  tebusPrice: number;
+  normalPrice: number;
+  savings: number;
+  label: string | null;
+  maxPerOrder: number;
+};
+
+export async function getEligibleRedeemOffers(
+  code: string, key: string | null
+): Promise<RedeemOfferEligible[]> {
+  try {
+    const d = await webRpc<RedeemOfferEligible[] | null>(
+      "web_redeem_eligible_for_order",
+      { p_code: code, p_key: key && key.length <= 64 ? key : null }
+    );
+    return (d ?? []).map((o) => ({
+      ...o,
+      tebusPrice: Number(o.tebusPrice ?? 0),
+      normalPrice: Number(o.normalPrice ?? 0),
+      savings: Number(o.savings ?? 0),
+      maxPerOrder: Number(o.maxPerOrder ?? 1),
+    }));
+  } catch { return []; }
+}

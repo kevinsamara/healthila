@@ -127,6 +127,62 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
   }
 }
 
+/** Tebus Murah: list eligible offer berdasarkan subtotal cart (pre-order).
+ *  Dipanggil dari /keranjang tiap cart total berubah (debounced). */
+export type CartRedeemOffer = {
+  id: string;
+  productId: string;
+  productName: string;
+  productSlug: string | null;
+  productPhoto: string | null;
+  packagingId: string | null;
+  packagingName: string | null;
+  tebusPrice: number;
+  normalPrice: number;
+  savings: number;
+  label: string | null;
+  maxPerOrder: number;
+  minSubtotal: number;
+};
+export async function getCartRedeemOffers(subtotal: number): Promise<CartRedeemOffer[]> {
+  if (!(subtotal > 0)) return [];
+  try {
+    const d = await webRpc<CartRedeemOffer[] | null>(
+      "web_redeem_eligible_by_subtotal",
+      { p_subtotal: subtotal }
+    );
+    return (d ?? []).map((o) => ({
+      ...o,
+      tebusPrice: Number(o.tebusPrice ?? 0),
+      normalPrice: Number(o.normalPrice ?? 0),
+      savings: Number(o.savings ?? 0),
+      minSubtotal: Number(o.minSubtotal ?? 0),
+      maxPerOrder: Number(o.maxPerOrder ?? 1),
+    }));
+  } catch { return []; }
+}
+
+/** Append 1 tebus murah line ke order yg baru terbuat (price = tebus_price,
+ *  is_redeem=true). Dipanggil per-offer setelah placeOrder sukses, karena
+ *  web_place_order tidak support price override. Idempotent via anti-dup
+ *  RPC (1 produk hanya 1 line redeem). */
+export async function applyRedeemToWebOrder(
+  code: string, offerId: string
+): Promise<{ ok: true; newAmount: number } | { ok: false; error: string }> {
+  try {
+    const r = await webRpc<{ ok: true; new_amount: number; product_name: string; tebus_price: number }>(
+      "web_redeem_add_to_order",
+      { p_code: code, p_key: null, p_offer_id: offerId }
+    );
+    return { ok: true, newAmount: r.new_amount };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof WebRpcError && e.friendly ? e.message : "Gagal menambah tebus murah.",
+    };
+  }
+}
+
 /** Voucher preview for the cart; web_place_order re-checks on submit (healthila-crm 0112). */
 export async function checkVoucher(
   code: string,
