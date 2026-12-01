@@ -21,7 +21,8 @@ import {
   type InstantApp,
 } from "@/lib/delivery";
 import { FREE_SHIPPING, waLink } from "@/lib/site";
-import { checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, placeOrder } from "./actions";
+import { applyRedeemToWebOrder, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, placeOrder } from "./actions";
+import { CartRedeemBanner } from "./CartRedeemBanner";
 import { NATAL_FREE_DELIVERY, natalShippingDiscount } from "@/lib/natal";
 import { type OngkirState, useOngkir } from "./useOngkir";
 import { AlarmClock, Bike, Cake, CalendarX, Ticket, Truck } from "lucide-react";
@@ -152,7 +153,10 @@ export function CartView({ slots, bundleRules = {} }: { slots: DeliverySlot[]; b
         voucher: appliedVoucher?.code ?? null,
         notes: orderNotes(snapshot, form.notes),
         key: orderKey.current!,
-        lines: snapshot.map((i) => ({
+        // Tebus Murah lines (isRedeem) skip placeOrder: price di DB bukan
+        // tebus price. Mereka di-append terpisah pakai web_redeem_add_to_order
+        // setelah order terbuat (lihat applyRedeemBatch di bawah).
+        lines: snapshot.filter((i) => !i.isRedeem).map((i) => ({
           productId: i.productId,
           packagingId: i.packagingId,
           // Web-only packs are stored in the CRM's base unit (kg).
@@ -183,6 +187,14 @@ export function CartView({ slots, bundleRules = {} }: { slots: DeliverySlot[]; b
         value: Math.round(cartTotal(snapshot)),
         items: snapshot.map((i) => ({ item_id: i.productId, item_name: i.name, price: i.price, quantity: i.qty })),
       });
+      // Append tebus murah lines ke order (price = tebus_price, is_redeem=true,
+      // recalc web_pay_amount). Serial supaya re-init QRIS consistent.
+      const redeemItems = snapshot.filter((i) => i.isRedeem && i.redeemOfferId);
+      if (redeemItems.length > 0) {
+        for (const r of redeemItems) {
+          if (r.redeemOfferId) await applyRedeemToWebOrder(res.code, r.redeemOfferId);
+        }
+      }
       if (res.qris && key) {
         clearCart();
         router.push(`/bayar/${res.code}?k=${encodeURIComponent(key)}`);
@@ -356,6 +368,12 @@ export function CartView({ slots, bundleRules = {} }: { slots: DeliverySlot[]; b
         <Field label="Catatan">
           <textarea value={form.notes} onChange={set("notes")} rows={2} placeholder="Mis. pilih yang matang, kartu ucapan…" className={input} />
         </Field>
+
+        {/* Tebus Murah banner — muncul otomatis saat subtotal cart sudah
+            lewat threshold salah satu offer. Klik → push item ke cart dgn
+            flag isRedeem. Setelah placeOrder, server append line dgn harga
+            tebus via web_redeem_add_to_order. */}
+        <CartRedeemBanner cart={items} />
 
         <div className="mt-6 space-y-1.5 border-t border-leaf-100 pt-4 text-sm">
           <div className="flex justify-between">

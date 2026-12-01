@@ -33,6 +33,12 @@ export type CartItem = {
   /** Bundling (healthila-crm 0141): butuh produk lain min X / Y qty di cart agar bisa checkout. */
   minCompanionSubtotal?: number | null;
   minCompanionQty?: number | null;
+  /** Tebus Murah line: special add-on dengan harga spesial, server akan
+   *  stamp order_items.is_redeem=true setelah order dibuat. Tidak boleh
+   *  diubah qty-nya (fixed 1), tidak boleh di-merge dgn eceran biasa. */
+  isRedeem?: boolean;
+  /** Redeem offer id (buat validate ulang di server setelah place). */
+  redeemOfferId?: string | null;
 };
 
 const KEY = "healthila_cart_v2";
