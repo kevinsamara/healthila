@@ -4,10 +4,11 @@ import Link from "next/link";
 import { Hila } from "@/components/Hila";
 import { WhatsAppIcon } from "@/components/WhatsAppFab";
 import { rupiah } from "@/lib/format";
-import { getBayarDetail, getQrisPayment, isSubscriptionCode } from "@/lib/payment";
+import { getBayarDetail, getEligibleRedeemOffers, getQrisPayment, isSubscriptionCode } from "@/lib/payment";
 import { qrisWithAmount, qrSvg } from "@/lib/qris";
 import { waLink } from "@/lib/site";
 import { Countdown, CopyAmount, ProofUpload } from "./PaymentClient";
+import { RedeemBanner } from "./RedeemBanner";
 import { VoucherForm } from "./VoucherForm";
 import { Gift, LogIn, ReceiptText } from "lucide-react";
 
@@ -87,7 +88,10 @@ export default async function BayarPage({ params, searchParams }: PageProps<"/ba
   // Tampil pertama kali buyer buka link: list items + total + voucher input.
   // Baru lanjut ke QRIS saat klik "Bayar QRIS" (?pay=1).
   if (!showQris && !sub) {
-    const detail = await getBayarDetail(code, key);
+    const [detail, redeemOffers] = await Promise.all([
+      getBayarDetail(code, key),
+      getEligibleRedeemOffers(code, key),
+    ]);
     const subtotal = detail?.subtotal ?? pay.subtotal;
     const discount = detail?.discount ?? 0;
     const shipping = detail?.shipping ?? pay.shipping;
@@ -116,6 +120,11 @@ export default async function BayarPage({ params, searchParams }: PageProps<"/ba
             </div>
           </div>
         )}
+
+        {/* Tebus Murah banner — muncul kalau subtotal order lewat threshold
+            offer. Buyer klik "+ Tebus" → server action tambahin ke order +
+            recalculate QRIS amount. */}
+        <RedeemBanner code={code} k={key} offers={redeemOffers} />
 
         {/* Items */}
         {detail && detail.items.length > 0 && (
