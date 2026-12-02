@@ -25,6 +25,8 @@ import { applyRedeemToWebOrder, checkVoucher, confirmOnlyNames, getCheckoutProfi
 import { CartRedeemBanner } from "./CartRedeemBanner";
 import { NATAL_FREE_DELIVERY, natalShippingDiscount } from "@/lib/natal";
 import { type OngkirState, useOngkir } from "./useOngkir";
+import { useInstantRates } from "./useInstantRates";
+import type { InstantRateOption } from "./actions";
 import { AlarmClock, Bike, Cake, CalendarX, Headphones, Leaf, Lock, ShieldCheck, Ticket, Trash2, Truck, Wallet } from "lucide-react";
 import type { Product } from "@/lib/catalog";
 import { QuickAdd } from "@/components/QuickAdd";
@@ -40,6 +42,8 @@ type Form = {
   /** Healthila courier runs, or instant via an ojol app (admin books it, WhatsApp confirmation). */
   ship: "kurir" | "instan";
   app: InstantApp | null;
+  /** Snapshot pilihan dari Biteship rates (null kalau fallback ke chip picker). */
+  instantRate: InstantRateOption | null;
 };
 type Done = { code: string; customerStatus: "new" | "existing" | null; wa: string; freeShippingMax: number | null };
 type Profile = NonNullable<Awaited<ReturnType<typeof getCheckoutProfile>>>;
@@ -53,7 +57,7 @@ const BUYER_KEY = "healthila_buyer";
 
 export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: DeliverySlot[]; bundleRules?: Record<string, BundleRule>; recs?: Product[] }) {
   const items = useCart();
-  const [form, setForm] = useState<Form>({ name: "", phone: "", address: "", date: "", notes: "", slot: null, ship: "kurir", app: null });
+  const [form, setForm] = useState<Form>({ name: "", phone: "", address: "", date: "", notes: "", slot: null, ship: "kurir", app: null, instantRate: null });
   const [dateError, setDateError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
@@ -63,6 +67,12 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   const orderKey = useRef<string | null>(null);
   const total = cartTotal(items);
   const ongkir = useOngkir(form.address);
+  // Biteship live quote untuk pilihan "Instan via ojol". Hanya dipakai saat
+  // ship === "instan"; hook tetap jalan di background supaya switch cepat.
+  const instantRates = useInstantRates(
+    form.address,
+    items.filter((i) => !i.bundleId).map((i) => ({ qty: i.qty, variant: i.variant, basePerUnit: i.basePerUnit })),
+  );
   const router = useRouter();
   const [payChoice, setPayChoice] = useState<"qris" | "wa">("qris");
   const [voucher, setVoucher] = useState<{ code: string; discount: number; subtotal: number } | null>(null);
@@ -162,7 +172,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         instant: instant ? form.app : null,
         payment: payQris ? "qris" : null,
         voucher: appliedVoucher?.code ?? null,
-        notes: orderNotes(snapshot, form.notes),
+        notes: orderNotes(snapshot, form.notes, instant ? form.instantRate : null),
         key: orderKey.current!,
         // Tebus Murah lines (isRedeem) skip placeOrder: price di DB bukan
         // tebus price. Mereka di-append terpisah pakai web_redeem_add_to_order
@@ -390,7 +400,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
             <Field label="Alamat pengiriman *">
               <textarea value={form.address} onChange={set("address")} rows={3} autoComplete="street-address" className={input} />
             </Field>
-            <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
+            <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} instantRates={instantRates} />
             <div className="grid grid-cols-1 gap-x-5 md:grid-cols-2">
               <Field
                 label="Tanggal kirim"
@@ -442,6 +452,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
               )}
               <OngkirLines
                 instantApp={instant ? form.app ?? "ojol" : null}
+                instantRate={instant ? form.instantRate : null}
                 ongkir={ongkir}
                 subtotal={total - (appliedVoucher?.discount ?? 0)}
                 freeLeft={profile?.freeShippingLeft}
@@ -724,6 +735,7 @@ function VoucherField({
 
 function OngkirLines({
   instantApp,
+  instantRate,
   ongkir,
   subtotal,
   freeLeft,
@@ -731,6 +743,8 @@ function OngkirLines({
 }: {
   /** Instant via an ojol app: ongkir is the app's tariff, confirmed by admin. */
   instantApp?: string | null;
+  /** Biteship live quote snapshot (if buyer picked one); overrides "sesuai tarif aplikasi". */
+  instantRate?: InstantRateOption | null;
   ongkir: OngkirState;
   subtotal: number;
   freeLeft: number | null | undefined;
@@ -740,13 +754,19 @@ function OngkirLines({
   if (instantApp)
     return (
       <>
-        <div className="flex justify-between text-muted">
-          <span>Ongkir instan · {instantApp}</span>
-          <span>sesuai tarif aplikasi</span>
+        <div className="flex justify-between">
+          <span className="text-muted">Ongkir instan · {instantRate?.label ?? instantApp}</span>
+          {instantRate ? (
+            <span className="font-semibold text-ink">{rupiah(instantRate.price)}</span>
+          ) : (
+            <span className="text-muted">sesuai tarif aplikasi</span>
+          )}
         </div>
         <div className="flex justify-between border-t border-dashed border-leaf-100 pt-1.5">
-          <span className="font-semibold text-ink">Total belanja</span>
-          <span className="text-xl font-extrabold text-leaf-900">{rupiah(subtotal)}</span>
+          <span className="font-semibold text-ink">{instantRate ? "Estimasi total" : "Total belanja"}</span>
+          <span className="text-xl font-extrabold text-leaf-900">
+            {rupiah(subtotal + (instantRate?.price ?? 0))}
+          </span>
         </div>
       </>
     );
@@ -909,7 +929,15 @@ function instantDate() {
 }
 
 /** Healthila courier (scheduled runs) or instant via an ojol app. */
-function ShipPicker({ form, onChange }: { form: Form; onChange: (patch: Partial<Form>) => void }) {
+function ShipPicker({
+  form,
+  onChange,
+  instantRates,
+}: {
+  form: Form;
+  onChange: (patch: Partial<Form>) => void;
+  instantRates: ReturnType<typeof useInstantRates>;
+}) {
   const opt = (on: boolean) =>
     `flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left ring-1 ${on ? "bg-leaf-50 ring-leaf-500" : "ring-leaf-100 hover:ring-leaf-200"}`;
   return (
@@ -927,18 +955,43 @@ function ShipPicker({ form, onChange }: { form: Form; onChange: (patch: Partial<
           <Bike className="mt-0.5 h-4 w-4 shrink-0 text-leaf-700" />
           <span>
             <span className="block text-sm font-semibold text-ink">Instan via ojol — lebih cepat</span>
-            <span className="block text-xs text-muted">Gojek, Grab, Shopee, atau Maxim. Ongkir sesuai tarif aplikasi, konfirmasi via WhatsApp (tidak bisa QRIS).</span>
+            <span className="block text-xs text-muted">Live quote GoSend, GrabExpress, Borzo dkk via Biteship. Pembayaran dikonfirmasi admin via WhatsApp (tidak bisa QRIS).</span>
           </span>
         </button>
       </div>
-      {form.ship === "instan" && (
-        <div className="mt-2 flex flex-wrap gap-2">
+      {form.ship === "instan" && <InstantRatesPicker form={form} onChange={onChange} state={instantRates} />}
+    </div>
+  );
+}
+
+function InstantRatesPicker({
+  form,
+  onChange,
+  state,
+}: {
+  form: Form;
+  onChange: (patch: Partial<Form>) => void;
+  state: ReturnType<typeof useInstantRates>;
+}) {
+  const needsAddress = form.address.trim().length < 15;
+  if (needsAddress) {
+    return <p className="mt-2 text-xs text-muted">Isi alamat lengkap dulu supaya kami bisa cek tarif GoSend, GrabExpress, dan lain-lain.</p>;
+  }
+  if (state.loading) {
+    return <p className="mt-2 text-xs text-muted">Mengecek tarif ojol…</p>;
+  }
+  if (state.rates.length === 0 && state.resolved) {
+    // Biteship tidak dapat quote (alamat luar area, atau semua courier sibuk) — fallback ke picker lama supaya buyer tetap bisa pilih app.
+    return (
+      <div className="mt-2 space-y-2">
+        <p className="text-xs text-muted">Biteship belum dapat quote untuk alamat ini — pilih app ojol di bawah, tarif final dikonfirmasi admin.</p>
+        <div className="flex flex-wrap gap-2">
           {INSTANT_APPS.map((a) => (
             <button
               key={a}
               type="button"
               aria-pressed={form.app === a}
-              onClick={() => onChange({ app: a })}
+              onClick={() => onChange({ app: a, instantRate: null })}
               className={`rounded-full px-3.5 py-1.5 text-sm ring-1 ${
                 form.app === a ? "bg-leaf-700 font-semibold text-white ring-leaf-700" : "bg-white text-ink ring-leaf-200 hover:ring-leaf-500"
               }`}
@@ -947,9 +1000,45 @@ function ShipPicker({ form, onChange }: { form: Form; onChange: (patch: Partial<
             </button>
           ))}
         </div>
-      )}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2 space-y-1.5">
+      {state.rates.map((r) => {
+        const on = form.instantRate?.courierCode === r.courierCode && form.instantRate?.serviceCode === r.serviceCode;
+        return (
+          <button
+            key={`${r.courierCode}:${r.serviceCode}`}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange({ instantRate: r, app: titleCase(r.courierCode) as InstantApp })}
+            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ring-1 ${
+              on ? "bg-leaf-50 ring-leaf-500" : "ring-leaf-100 hover:ring-leaf-200"
+            }`}
+          >
+            <span
+              aria-hidden
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                on ? "border-leaf-700" : "border-leaf-200"
+              }`}
+            >
+              {on && <span className="h-2 w-2 rounded-full bg-leaf-700" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-ink">{r.label}</span>
+              {r.duration && <span className="mt-0.5 block text-xs text-muted">{r.duration}</span>}
+            </span>
+            <span className="shrink-0 text-sm font-bold text-leaf-900">{rupiah(r.price)}</span>
+          </button>
+        );
+      })}
     </div>
   );
+}
+
+function titleCase(s: string): string {
+  return s.length ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
 }
 
 /** Courier run choice; runs already closed for the chosen day are disabled. */
@@ -1039,7 +1128,11 @@ function buildMessage(items: CartItem[], total: number, f: Form, code: string | 
     `Nama: ${f.name.trim()}`,
     code ? null : `No. WhatsApp: ${f.phone.trim()}`,
     `Alamat: ${f.address.trim()}`,
-    f.ship === "instan" ? `Pengiriman: INSTAN via ${f.app ?? "ojol"} (ongkir sesuai tarif aplikasi)` : null,
+    f.ship === "instan"
+      ? f.instantRate
+        ? `Pengiriman: INSTAN · ${f.instantRate.label} · ${rupiah(f.instantRate.price)}${f.instantRate.duration ? ` (${f.instantRate.duration})` : ""} — quote Biteship`
+        : `Pengiriman: INSTAN via ${f.app ?? "ojol"} (ongkir sesuai tarif aplikasi)`
+      : null,
     f.date
       ? `Tanggal kirim: ${new Date(f.date + "T00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`
       : null,
@@ -1052,8 +1145,14 @@ function buildMessage(items: CartItem[], total: number, f: Form, code: string | 
     .join("\n");
 }
 
-/** Order-level note for the CRM: buyer note plus any per-item requests. */
-function orderNotes(items: CartItem[], buyerNote: string) {
-  const parts = [buyerNote.trim(), ...items.filter((i) => i.note).map((i) => `${i.name}: ${i.note}`)].filter(Boolean);
+/** Order-level note for the CRM: buyer note plus any per-item requests plus instant quote snapshot. */
+function orderNotes(items: CartItem[], buyerNote: string, instantRate?: InstantRateOption | null) {
+  const parts = [
+    buyerNote.trim(),
+    instantRate
+      ? `INSTAN (Biteship quote): ${instantRate.label} · ${rupiah(instantRate.price)}${instantRate.duration ? ` (${instantRate.duration})` : ""}`
+      : null,
+    ...items.filter((i) => i.note).map((i) => `${i.name}: ${i.note}`),
+  ].filter(Boolean);
   return parts.length ? parts.join("\n").slice(0, 500) : null;
 }
