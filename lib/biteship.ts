@@ -26,6 +26,8 @@ export type InstantRate = {
 export type RateItem = {
   /** Berat total order dalam gram. Biteship cap untuk instant: 20.000g (20kg). */
   weightGrams: number;
+  /** Nilai total cart (IDR), untuk insurance calculation Biteship. */
+  valueIdr: number;
 };
 
 const BASE = "https://api.biteship.com";
@@ -56,7 +58,14 @@ export async function fetchInstantRates(
         destination_latitude: destination.lat,
         destination_longitude: destination.lng,
         couriers: INSTANT_COURIERS,
-        items: [{ name: "Order Healthila", weight: items.weightGrams, quantity: 1 }],
+        items: [
+          {
+            name: "Order Healthila",
+            value: Math.max(1, Math.round(items.valueIdr)),
+            weight: items.weightGrams,
+            quantity: 1,
+          },
+        ],
       }),
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
@@ -67,8 +76,16 @@ export async function fetchInstantRates(
     }
     const data = (await res.json()) as { pricing?: BiteshipPricing[] };
     const all = data.pricing ?? [];
+    // Awalnya filter ketat ke instant|same_day — tapi sebagian courier Biteship
+    // pakai service_type berbeda (misal "scheduled", "express"). Kita loose:
+    // kalau salah satu field type/service_type mengandung "instant"/"same"/"express",
+    // atau courier_code ∈ daftar instant kita, di-include semua.
     const instant = all
-      .filter((p) => p.type === "instant" || p.type === "same_day")
+      .filter((p) => {
+        const typeStr = `${p.type ?? ""} ${p.service_type ?? ""}`.toLowerCase();
+        if (/instant|same|express|hour/.test(typeStr)) return true;
+        return INSTANT_COURIERS.split(",").includes(p.courier_code);
+      })
       .map((p) => ({
         courierCode: p.courier_code,
         serviceCode: p.courier_service_code,
@@ -78,12 +95,12 @@ export async function fetchInstantRates(
       }))
       .sort((a, b) => a.price - b.price);
     if (all.length === 0) {
-      console.warn("[biteship] empty pricing[]", { origin: [originLat, originLng], destination, weight: items.weightGrams });
+      console.warn("[biteship] empty pricing[]", { origin: [originLat, originLng], destination, weight: items.weightGrams, value: items.valueIdr });
     } else if (instant.length === 0) {
-      const types = [...new Set(all.map((p) => p.type))].join(",");
-      console.warn("[biteship] no instant/same_day in pricing[]; types seen:", types);
+      const samples = all.slice(0, 5).map((p) => `${p.courier_code}/${p.courier_service_code}[${p.type}]`).join(", ");
+      console.warn("[biteship] no instant found;", all.length, "total pricing. samples:", samples);
     } else {
-      console.info("[biteship] returned", instant.length, "rates for destination", destination);
+      console.info("[biteship] returned", instant.length, "instant rates (of", all.length, "total) for", destination);
     }
     return instant;
   } catch (e) {
@@ -101,6 +118,8 @@ type BiteshipPricing = {
   duration: string | null;
   /** "instant" | "same_day" | "regular" | "cargo" … */
   type: string;
+  /** Alternate type field some versions of the API return. */
+  service_type?: string;
 };
 
 /**
