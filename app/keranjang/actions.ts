@@ -204,7 +204,7 @@ export async function checkVoucher(
 }
 
 /** Ongkir estimate for the cart (admin confirms the final amount). */
-export type InstantRateItem = { qty: number; variant?: string | null; basePerUnit?: number | null };
+export type InstantRateItem = { qty: number; price: number; variant?: string | null; basePerUnit?: number | null };
 export type InstantRateOption = {
   courierCode: string;
   serviceCode: string;
@@ -225,7 +225,8 @@ export async function fetchInstantRates(address: string, items: InstantRateItem[
   const dest = await geocodeAddress(address);
   if (!dest) return [];
   const weightGrams = estimateCartWeightGrams(items);
-  return fetchRates(dest, { weightGrams });
+  const valueIdr = items.reduce((n, i) => n + i.qty * i.price, 0);
+  return fetchRates(dest, { weightGrams, valueIdr });
 }
 
 export async function estimateShipping(address: string): Promise<OngkirEstimate> {

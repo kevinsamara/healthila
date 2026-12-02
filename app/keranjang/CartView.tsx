@@ -71,7 +71,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   // ship === "instan"; hook tetap jalan di background supaya switch cepat.
   const instantRates = useInstantRates(
     form.address,
-    items.filter((i) => !i.bundleId).map((i) => ({ qty: i.qty, variant: i.variant, basePerUnit: i.basePerUnit })),
+    items.filter((i) => !i.bundleId).map((i) => ({ qty: i.qty, price: i.price, variant: i.variant, basePerUnit: i.basePerUnit })),
   );
   const router = useRouter();
   const [payChoice, setPayChoice] = useState<"qris" | "wa">("qris");
