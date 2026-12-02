@@ -38,7 +38,12 @@ export async function fetchInstantRates(
   const key = process.env.BITESHIP_API_KEY;
   const originLat = Number(process.env.BITESHIP_PICKUP_LAT);
   const originLng = Number(process.env.BITESHIP_PICKUP_LNG);
-  if (!key || !Number.isFinite(originLat) || !Number.isFinite(originLng)) {
+  if (!key) {
+    console.warn("[biteship] BITESHIP_API_KEY not set — skipping quote");
+    return [];
+  }
+  if (!Number.isFinite(originLat) || !Number.isFinite(originLng)) {
+    console.warn("[biteship] BITESHIP_PICKUP_LAT/LNG not set or invalid — skipping quote");
     return [];
   }
   try {
@@ -57,11 +62,12 @@ export async function fetchInstantRates(
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) {
-      console.error("[biteship]", res.status, await res.text().catch(() => ""));
+      console.error("[biteship] rate request failed", res.status, await res.text().catch(() => ""));
       return [];
     }
     const data = (await res.json()) as { pricing?: BiteshipPricing[] };
-    return (data.pricing ?? [])
+    const all = data.pricing ?? [];
+    const instant = all
       .filter((p) => p.type === "instant" || p.type === "same_day")
       .map((p) => ({
         courierCode: p.courier_code,
@@ -70,10 +76,18 @@ export async function fetchInstantRates(
         price: p.price,
         duration: p.duration || null,
       }))
-      // Cheapest first for each courier; dedup by courier when they return multiple tiers.
       .sort((a, b) => a.price - b.price);
+    if (all.length === 0) {
+      console.warn("[biteship] empty pricing[]", { origin: [originLat, originLng], destination, weight: items.weightGrams });
+    } else if (instant.length === 0) {
+      const types = [...new Set(all.map((p) => p.type))].join(",");
+      console.warn("[biteship] no instant/same_day in pricing[]; types seen:", types);
+    } else {
+      console.info("[biteship] returned", instant.length, "rates for destination", destination);
+    }
+    return instant;
   } catch (e) {
-    console.error("[biteship]", e instanceof Error ? e.message : e);
+    console.error("[biteship] fetch exception", e instanceof Error ? e.message : e);
     return [];
   }
 }
@@ -95,19 +109,30 @@ type BiteshipPricing = {
  */
 export async function geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
   const key = process.env.GOOGLE_MAPS_API_KEY;
-  if (!key || address.trim().length < 8) return null;
+  if (!key) {
+    console.warn("[geocode] GOOGLE_MAPS_API_KEY not set — cannot resolve address");
+    return null;
+  }
+  if (address.trim().length < 8) return null;
   try {
     const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
     url.searchParams.set("address", address.trim());
     url.searchParams.set("region", "id");
     url.searchParams.set("key", key);
     const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(6000) });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { status: string; results?: Array<{ geometry: { location: { lat: number; lng: number } } }> };
-    if (data.status !== "OK" || !data.results?.length) return null;
+    if (!res.ok) {
+      console.error("[geocode] Google HTTP", res.status);
+      return null;
+    }
+    const data = (await res.json()) as { status: string; error_message?: string; results?: Array<{ geometry: { location: { lat: number; lng: number } } }> };
+    if (data.status !== "OK" || !data.results?.length) {
+      console.warn("[geocode] Google status", data.status, data.error_message ?? "", "for:", address.trim().slice(0, 80));
+      return null;
+    }
     const { lat, lng } = data.results[0].geometry.location;
     return { lat, lng };
-  } catch {
+  } catch (e) {
+    console.error("[geocode] exception", e instanceof Error ? e.message : e);
     return null;
   }
 }
