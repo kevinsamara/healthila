@@ -204,6 +204,30 @@ export async function checkVoucher(
 }
 
 /** Ongkir estimate for the cart (admin confirms the final amount). */
+export type InstantRateItem = { qty: number; variant?: string | null; basePerUnit?: number | null };
+export type InstantRateOption = {
+  courierCode: string;
+  serviceCode: string;
+  label: string;
+  price: number;
+  duration: string | null;
+};
+
+/**
+ * Live quote ojol instan via Biteship. Geocode alamat ke lat/lng dulu,
+ * lalu panggil /v1/rates/couriers. Weight dihitung dari cart items.
+ * Return [] kalau alamat terlalu pendek, geocode gagal, atau Biteship
+ * tidak return instant courier yang available ke area tujuan.
+ */
+export async function fetchInstantRates(address: string, items: InstantRateItem[]): Promise<InstantRateOption[]> {
+  const { fetchInstantRates: fetchRates, geocodeAddress, estimateCartWeightGrams } = await import("@/lib/biteship");
+  if (address.trim().length < 15 || items.length === 0) return [];
+  const dest = await geocodeAddress(address);
+  if (!dest) return [];
+  const weightGrams = estimateCartWeightGrams(items);
+  return fetchRates(dest, { weightGrams });
+}
+
 export async function estimateShipping(address: string): Promise<OngkirEstimate> {
   return fetchOngkir(String(address ?? "").slice(0, 500));
 }
