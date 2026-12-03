@@ -38,14 +38,28 @@ const Input = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .refine((d) => !isSunday(d), "Hari Minggu libur, tidak ada pengiriman. Pilih Senin–Sabtu.")
     .nullable(),
-  /** Instant delivery via an ojol app (admin books it); WhatsApp confirmation only. */
-  instant: z.enum(INSTANT_APPS).nullable().optional(),
+  /** Instant delivery via an ojol app (admin books it). Dengan Biteship quote, QRIS bisa langsung. */
+  instant: z.string().max(40).nullable().optional(),
   notes: z.string().max(500).nullable(),
   slot: z.number().int().min(1).max(3).nullable(),
   payment: z.enum(["qris"]).nullable(),
   voucher: z.string().trim().max(40).nullable(),
   lines: z.array(Line).min(1).max(50),
   key: z.string().uuid(),
+  /**
+   * Delivery mode (healthila-crm 0185):
+   * - "reguler" (default): Kurir Healthila, ongkir via CRM zona
+   * - "instant": Instan via ojol (Biteship quote), ongkir dari buyer-selected rate
+   * - "jatim_flat": Flat Rp 20.000 Jatim non-Malang, max 10kg
+   */
+  deliveryMode: z.enum(["reguler", "instant", "jatim_flat"]).default("reguler"),
+  /** Biteship quote fee (gram) saat deliveryMode=instant + payment=qris. */
+  instantShippingFee: z.number().int().min(0).nullable().optional(),
+  /** Geocoded destination (optional, membantu admin routing). */
+  shippingCity: z.string().max(120).nullable().optional(),
+  shippingProvince: z.string().max(120).nullable().optional(),
+  shippingLat: z.number().nullable().optional(),
+  shippingLng: z.number().nullable().optional(),
 });
 
 export type PlaceOrderInput = z.infer<typeof Input>;
@@ -79,15 +93,27 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
   const ongkir = await fetchOngkir(input.address);
   const ongkirLine = ongkir.state === "calculated" ? `🚚 Estimasi ongkir web: ${rupiah(ongkir.fee)}${ongkir.label ? ` (${ongkir.label})` : ""}` : null;
   const instantLine = input.instant
-    ? `🛵 PENGIRIMAN INSTAN via ${input.instant} — ongkir sesuai tarif aplikasi, ditanggung pembeli; konfirmasi total via WhatsApp`
+    ? input.instantShippingFee != null
+      ? `🛵 PENGIRIMAN INSTAN · ${input.instant} · ${rupiah(input.instantShippingFee)} (quote Biteship, admin book kurir)`
+      : `🛵 PENGIRIMAN INSTAN via ${input.instant} — tarif dikonfirmasi admin via WhatsApp`
     : null;
-  const notes = [instantLine ?? ongkirLine, input.notes].filter(Boolean).join("\n").slice(0, 500) || null;
-  if (input.payment === "qris" && input.instant)
-    return { ok: false, error: "Pengiriman instan via ojol dikonfirmasi admin dulu. Pilih “Konfirmasi via WhatsApp”." };
+  const jatimLine = input.deliveryMode === "jatim_flat"
+    ? `📦 JATIM FLAT · ${rupiah(20000)} · ${input.shippingCity ?? "luar Malang"} — ETA malam/pagi, admin book kurir`
+    : null;
+  const notes = [jatimLine ?? instantLine ?? ongkirLine, input.notes].filter(Boolean).join("\n").slice(0, 500) || null;
   if (input.payment === "qris" && (await confirmOnlyNames(input.lines.map((l) => l.productId))).length > 0)
     return { ok: false, error: "Semangka & melon perlu dikonfirmasi admin dulu (berat per buah). Pilih “Konfirmasi via WhatsApp”." };
-  if (input.payment === "qris" && ongkir.state !== "calculated")
-    return { ok: false, error: "Ongkir untuk alamat ini belum bisa dihitung otomatis. Pilih “Konfirmasi via WhatsApp”." };
+  // Hitung shipping cost per mode. QRIS hanya boleh kalau fee pasti.
+  const shippingCost =
+    input.deliveryMode === "jatim_flat"
+      ? 20000
+      : input.deliveryMode === "instant"
+        ? input.instantShippingFee ?? null
+        : ongkir.state === "calculated"
+          ? ongkir.fee
+          : null;
+  if (input.payment === "qris" && shippingCost == null)
+    return { ok: false, error: "Ongkir untuk pesanan ini belum bisa dihitung. Pilih “Konfirmasi via WhatsApp”." };
 
   try {
     const res = await webRpc<Partial<PlacedOrder> & { code: string; created: boolean }>("web_place_order", {
@@ -106,8 +132,14 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
       p_session_token: await sessionToken(),
       p_slot: input.instant ? null : input.slot,
       p_payment: input.payment,
-      p_shipping_cost: input.payment === "qris" && ongkir.state === "calculated" ? ongkir.fee : null,
+      p_shipping_cost: input.payment === "qris" ? shippingCost : null,
       p_voucher: input.voucher || null,
+      // healthila-crm 0185: delivery mode + destination info.
+      p_delivery_mode: input.deliveryMode,
+      p_shipping_city: input.shippingCity ?? null,
+      p_shipping_province: input.shippingProvince ?? null,
+      p_shipping_lat: input.shippingLat ?? null,
+      p_shipping_lng: input.shippingLng ?? null,
     });
     // Only brand-new orders are announced; an idempotent retry returns created=false.
     if (res.created) after(() => notifyNewWebOrder(res as PlacedOrder));
@@ -212,21 +244,36 @@ export type InstantRateOption = {
   price: number;
   duration: string | null;
 };
+export type ShippingInfo = {
+  rates: InstantRateOption[];
+  /** Geocoded destination — null kalau alamat tidak bisa di-resolve. */
+  destination: { lat: number; lng: number; city: string | null; province: string | null } | null;
+  /** Berat kumulatif cart yang dipakai untuk quote (gram). Null kalau tidak dihitung. */
+  weightGrams: number | null;
+};
 
 /**
- * Live quote ojol instan via Biteship. Geocode alamat ke lat/lng dulu,
- * lalu panggil /v1/rates/couriers. Weight dihitung dari cart items.
- * Return [] kalau alamat terlalu pendek, geocode gagal, atau Biteship
- * tidak return instant courier yang available ke area tujuan.
+ * Live quote ojol instan via Biteship + destination info dari geocoding.
+ * Satu server action untuk dua kebutuhan: rates list + alamat tujuan
+ * (kota/provinsi) supaya web bisa deteksi Jatim non-Malang untuk flat
+ * shipping option. Return rates: [] kalau Biteship fail/not available;
+ * destination: null kalau geocode gagal.
  */
-export async function fetchInstantRates(address: string, items: InstantRateItem[]): Promise<InstantRateOption[]> {
+export async function fetchInstantRates(address: string, items: InstantRateItem[]): Promise<ShippingInfo> {
   const { fetchInstantRates: fetchRates, geocodeAddress, estimateCartWeightGrams } = await import("@/lib/biteship");
-  if (address.trim().length < 15 || items.length === 0) return [];
+  if (address.trim().length < 15 || items.length === 0) {
+    return { rates: [], destination: null, weightGrams: null };
+  }
   const dest = await geocodeAddress(address);
-  if (!dest) return [];
+  if (!dest) return { rates: [], destination: null, weightGrams: null };
   const weightGrams = estimateCartWeightGrams(items);
   const valueIdr = items.reduce((n, i) => n + i.qty * i.price, 0);
-  return fetchRates(dest, { weightGrams, valueIdr });
+  const rates = await fetchRates(dest, { weightGrams, valueIdr });
+  return {
+    rates,
+    destination: { lat: dest.lat, lng: dest.lng, city: dest.city, province: dest.province },
+    weightGrams,
+  };
 }
 
 export async function estimateShipping(address: string): Promise<OngkirEstimate> {

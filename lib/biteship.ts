@@ -122,11 +122,20 @@ type BiteshipPricing = {
   service_type?: string;
 };
 
+export type GeocodedAddress = {
+  lat: number;
+  lng: number;
+  /** Google locality (kota), misal "Malang City" / "Surabaya". */
+  city: string | null;
+  /** Google administrative_area_level_1 (provinsi), misal "East Java". */
+  province: string | null;
+};
+
 /**
- * Geocode alamat free-text ke lat/lng via Google Maps Geocoding API.
- * Fallback null kalau tidak ditemukan.
+ * Geocode alamat free-text ke lat/lng + city/province via Google Maps
+ * Geocoding API. Fallback null kalau tidak ditemukan.
  */
-export async function geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
+export async function geocodeAddress(address: string): Promise<GeocodedAddress | null> {
   // Pakai dedicated server-side key (tanpa HTTP referrer restriction, scope
   // ke Geocoding API saja). Fallback ke GOOGLE_MAPS_API_KEY supaya projek
   // yang belum di-split tidak langsung putus.
@@ -150,13 +159,25 @@ export async function geocodeAddress(address: string): Promise<{ lat: number; ln
       console.error("[geocode] Google HTTP", res.status);
       return null;
     }
-    const data = (await res.json()) as { status: string; error_message?: string; results?: Array<{ geometry: { location: { lat: number; lng: number } } }> };
+    const data = (await res.json()) as {
+      status: string;
+      error_message?: string;
+      results?: Array<{
+        geometry: { location: { lat: number; lng: number } };
+        address_components?: Array<{ long_name: string; short_name: string; types: string[] }>;
+      }>;
+    };
     if (data.status !== "OK" || !data.results?.length) {
       console.warn("[geocode] Google status", data.status, data.error_message ?? "", "for:", address.trim().slice(0, 80));
       return null;
     }
-    const { lat, lng } = data.results[0].geometry.location;
-    return { lat, lng };
+    const r = data.results[0];
+    const { lat, lng } = r.geometry.location;
+    const comp = r.address_components ?? [];
+    const pick = (type: string) => comp.find((c) => c.types.includes(type))?.long_name ?? null;
+    const city = pick("locality") ?? pick("administrative_area_level_2");
+    const province = pick("administrative_area_level_1");
+    return { lat, lng, city, province };
   } catch (e) {
     console.error("[geocode] exception", e instanceof Error ? e.message : e);
     return null;

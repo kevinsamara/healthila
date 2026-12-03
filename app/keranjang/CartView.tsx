@@ -39,12 +39,22 @@ type Form = {
   date: string;
   notes: string;
   slot: number | null;
-  /** Healthila courier runs, or instant via an ojol app (admin books it, WhatsApp confirmation). */
-  ship: "kurir" | "instan";
+  /**
+   * Shipping mode:
+   * - "kurir": Kurir Healthila (Malang + sekitarnya), zona tarif via CRM
+   * - "instan": Instan via ojol (Biteship quote, QRIS langsung kalau quote ada)
+   * - "jatim": Flat Rp 20.000 untuk Jatim non-Malang, max 10kg, admin book kurir
+   */
+  ship: "kurir" | "instan" | "jatim";
   app: InstantApp | null;
   /** Snapshot pilihan dari Biteship rates (null kalau fallback ke chip picker). */
   instantRate: InstantRateOption | null;
 };
+
+const JATIM_FLAT_FEE = 20000;
+const JATIM_MAX_WEIGHT_G = 10000;
+const JATIM_PROVINCE_KEYWORDS = /jawa timur|east java/i;
+const MALANG_CITY_KEYWORDS = /^(kota\s+)?malang(\s+city)?$|^malang\s+kabupaten$|^kabupaten\s+malang$/i;
 type Done = { code: string; customerStatus: "new" | "existing" | null; wa: string; freeShippingMax: number | null };
 type Profile = NonNullable<Awaited<ReturnType<typeof getCheckoutProfile>>>;
 export type BundleRule = {
@@ -92,7 +102,22 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   }, [productIds]);
   // QRIS needs a known ongkir; otherwise admin confirms the total on WhatsApp.
   const instant = form.ship === "instan";
-  const payQris = payChoice === "qris" && !instant && confirmOnly.length === 0 && ongkir.fee != null && !ongkir.loading;
+  const jatim = form.ship === "jatim";
+  // Jatim non-Malang eligibility — province match AND city NOT Malang AND weight ≤ 10kg.
+  const dest = instantRates.info.destination;
+  const weightGrams = instantRates.info.weightGrams;
+  const jatimEligible =
+    !!dest?.province &&
+    JATIM_PROVINCE_KEYWORDS.test(dest.province) &&
+    !!dest?.city &&
+    !MALANG_CITY_KEYWORDS.test(dest.city) &&
+    (weightGrams ?? 0) <= JATIM_MAX_WEIGHT_G;
+  const payQris =
+    payChoice === "qris" &&
+    confirmOnly.length === 0 &&
+    ((!instant && !jatim && ongkir.fee != null && !ongkir.loading) ||
+      (instant && form.instantRate != null) ||
+      jatim);
 
   // Returning buyers: prefill name, phone and address saved on this device.
   useEffect(() => {
@@ -146,8 +171,12 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
       setError("Mohon isi nama, nomor WhatsApp, dan alamat pengiriman.");
       return;
     }
-    if (instant && !form.app) {
-      setError("Pilih aplikasi untuk pengiriman instan (Gojek, Grab, Shopee, atau Maxim).");
+    if (instant && !form.app && !form.instantRate) {
+      setError("Pilih kurir ojol di atas sebelum lanjut checkout.");
+      return;
+    }
+    if (jatim && !jatimEligible) {
+      setError("Opsi flat Jatim tidak berlaku untuk alamat ini (harus di luar Malang, maks 10 kg).");
       return;
     }
     setError(null);
@@ -162,18 +191,25 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
       });
     }
     startTransition(async () => {
+      const deliveryMode: "reguler" | "instant" | "jatim_flat" = instant ? "instant" : jatim ? "jatim_flat" : "reguler";
       const res = await placeOrder({
         name: form.name,
         phone: form.phone,
         address: form.address,
         // Instant goes out as soon as possible (Monday when today is Sunday).
         date: form.date || (instant ? instantDate() : null),
-        slot: instant ? null : form.slot,
-        instant: instant ? form.app : null,
+        slot: instant || jatim ? null : form.slot,
+        instant: instant ? form.instantRate?.label ?? form.app : null,
         payment: payQris ? "qris" : null,
         voucher: appliedVoucher?.code ?? null,
-        notes: orderNotes(snapshot, form.notes, instant ? form.instantRate : null),
+        notes: orderNotes(snapshot, form.notes, instant ? form.instantRate : null, jatim),
         key: orderKey.current!,
+        deliveryMode,
+        instantShippingFee: instant ? form.instantRate?.price ?? null : null,
+        shippingCity: dest?.city ?? null,
+        shippingProvince: dest?.province ?? null,
+        shippingLat: dest?.lat ?? null,
+        shippingLng: dest?.lng ?? null,
         // Tebus Murah lines (isRedeem) skip placeOrder: price di DB bukan
         // tebus price. Mereka di-append terpisah pakai web_redeem_add_to_order
         // setelah order terbuat (lihat applyRedeemBatch di bawah).
@@ -400,7 +436,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
             <Field label="Alamat pengiriman *">
               <textarea value={form.address} onChange={set("address")} rows={3} autoComplete="street-address" className={input} />
             </Field>
-            <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} instantRates={instantRates} />
+            <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} instantRates={instantRates} jatimEligible={jatimEligible} />
             <div className="grid grid-cols-1 gap-x-5 md:grid-cols-2">
               <Field
                 label="Tanggal kirim"
@@ -409,7 +445,9 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                     ? "Minggu libur, tidak ada pengiriman."
                     : instant
                       ? "Kosong = secepatnya; waktu kirim dikonfirmasi admin. Minggu libur."
-                      : `Kosong = dikirim ${dayLabel(nextDeliveryDate())}. Minggu libur, tidak ada pengiriman.`
+                      : jatim
+                        ? "Kirim hari ini → tiba malam / pagi besok. Minggu libur."
+                        : `Kosong = dikirim ${dayLabel(nextDeliveryDate())}. Minggu libur, tidak ada pengiriman.`
                 }
               >
                 <input type="date" value={form.date} onChange={setDate} min={today()} className={input} />
@@ -424,7 +462,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                 <textarea value={form.notes} onChange={set("notes")} rows={2} placeholder="Mis. pilih yang matang, kartu ucapan…" className={input} />
               </Field>
             </div>
-            {!instant && (
+            {!instant && !jatim && (
               <SlotPicker slots={slots} date={form.date} value={form.slot} onChange={(slot) => setForm((f) => ({ ...f, slot }))} />
             )}
           </section>
@@ -451,12 +489,13 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                 </div>
               )}
               <OngkirLines
-                instantApp={instant ? form.app ?? "ojol" : null}
+                mode={instant ? "instant" : jatim ? "jatim" : "reguler"}
+                instantApp={instant ? (form.instantRate?.label ?? form.app ?? "ojol") : null}
                 instantRate={instant ? form.instantRate : null}
                 ongkir={ongkir}
                 subtotal={total - (appliedVoucher?.discount ?? 0)}
                 freeLeft={profile?.freeShippingLeft}
-                natalDiscount={natal && !instant ? natalShippingDiscount(form.date || nextDeliveryDate(), ongkir.loading ? null : ongkir.fee) : 0}
+                natalDiscount={natal && !instant && !jatim ? natalShippingDiscount(form.date || nextDeliveryDate(), ongkir.loading ? null : ongkir.fee) : 0}
               />
             </div>
             <VoucherField
@@ -464,54 +503,65 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
               applied={appliedVoucher}
               onApply={(v) => setVoucher(v ? { ...v, subtotal: total } : null)}
             />
-            {confirmOnly.length > 0 ? (
-              <div className="mt-4 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50">
-                <p className="font-semibold">Pembayaran setelah konfirmasi admin</p>
-                <p className="mt-0.5 text-xs text-muted">
-                  {confirmOnly.join(", ")} dijual per buah utuh atau potong, jadi berat & total final dikonfirmasi admin dulu via WhatsApp. Setelah itu
-                  baru pembayaran — tidak bisa QRIS langsung.
-                </p>
-              </div>
-            ) : instant ? (
-              <div className="mt-4 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50">
-                <p className="font-semibold">Pembayaran setelah konfirmasi admin</p>
-                <p className="mt-0.5 text-xs text-muted">
-                  Pengiriman instan dipesankan admin lewat aplikasi {form.app ?? "pilihan Kakak"}. Ongkir mengikuti tarif aplikasi saat itu, jadi total
-                  dikonfirmasi dulu via WhatsApp — tidak bisa QRIS langsung.
-                </p>
-              </div>
-            ) : ongkir.fee != null && !ongkir.loading ? (
-              <div className="mt-5">
-                <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink">
-                  <Wallet className="h-4 w-4 text-leaf-700" />
-                  Metode Pembayaran
-                </p>
-                <div className="space-y-2">
-                  <PayOption
-                    selected={payChoice === "qris"}
-                    onClick={() => setPayChoice("qris")}
-                    title="QRIS"
-                    subtitle="Semua bank & e-wallet, verifikasi otomatis"
-                    badge="Direkomendasikan"
-                    logo={<Image src="/icons/qris.svg" alt="QRIS" width={56} height={22} className="h-6 w-auto" unoptimized />}
-                  />
-                  <PayOption
-                    selected={payChoice === "wa"}
-                    onClick={() => setPayChoice("wa")}
-                    title="Konfirmasi via WhatsApp"
-                    subtitle="Admin konfirmasi total & cara bayar lewat chat"
-                    logo={
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-leaf-50">
-                        <Image src="/icons/whatsapp.svg" alt="WhatsApp" width={20} height={20} className="h-5 w-5" unoptimized />
-                      </span>
-                    }
-                  />
+            {(() => {
+              // QRIS available kalau fee pasti. Kalau belum pasti → fallback info box.
+              const canPayNow =
+                confirmOnly.length === 0 &&
+                ((instant && form.instantRate != null) ||
+                  jatim ||
+                  (!instant && !jatim && ongkir.fee != null && !ongkir.loading));
+              if (confirmOnly.length > 0) {
+                return (
+                  <div className="mt-4 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50">
+                    <p className="font-semibold">Pembayaran setelah konfirmasi admin</p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {confirmOnly.join(", ")} dijual per buah utuh atau potong, jadi berat &amp; total final dikonfirmasi admin dulu via WhatsApp.
+                      Setelah itu baru pembayaran — tidak bisa QRIS langsung.
+                    </p>
+                  </div>
+                );
+              }
+              if (instant && !form.instantRate) {
+                return (
+                  <p className="mt-3 text-xs text-muted">
+                    Pilih kurir ojol di atas supaya kami bisa hitung total dan tampilkan opsi pembayaran.
+                  </p>
+                );
+              }
+              if (!canPayNow) {
+                return <p className="mt-1 text-xs text-muted">Ongkir final &amp; pembayaran dikonfirmasi admin via WhatsApp.</p>;
+              }
+              return (
+                <div className="mt-5">
+                  <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink">
+                    <Wallet className="h-4 w-4 text-leaf-700" />
+                    Metode Pembayaran
+                  </p>
+                  <div className="space-y-2">
+                    <PayOption
+                      selected={payChoice === "qris"}
+                      onClick={() => setPayChoice("qris")}
+                      title="QRIS"
+                      subtitle="Semua bank & e-wallet, verifikasi otomatis"
+                      badge="Direkomendasikan"
+                      logo={<Image src="/icons/qris.svg" alt="QRIS" width={56} height={22} className="h-6 w-auto" unoptimized />}
+                    />
+                    <PayOption
+                      selected={payChoice === "wa"}
+                      onClick={() => setPayChoice("wa")}
+                      title="Konfirmasi via WhatsApp"
+                      subtitle="Admin konfirmasi total & cara bayar lewat chat"
+                      logo={
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-leaf-50">
+                          <Image src="/icons/whatsapp.svg" alt="WhatsApp" width={20} height={20} className="h-5 w-5" unoptimized />
+                        </span>
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <p className="mt-1 text-xs text-muted">Ongkir final & pembayaran dikonfirmasi admin via WhatsApp.</p>
-            )}
-            {instant ? null : natal ? <NatalDeliveryNote /> : <FreeShippingNote left={profile?.freeShippingLeft} />}
+              );
+            })()}
+            {instant || jatim ? null : natal ? <NatalDeliveryNote /> : <FreeShippingNote left={profile?.freeShippingLeft} />}
             <TotebagHint subtotal={total} />
 
             {error && (
@@ -734,6 +784,7 @@ function VoucherField({
 
 
 function OngkirLines({
+  mode = "reguler",
   instantApp,
   instantRate,
   ongkir,
@@ -741,6 +792,7 @@ function OngkirLines({
   freeLeft,
   natalDiscount = 0,
 }: {
+  mode?: "reguler" | "instant" | "jatim";
   /** Instant via an ojol app: ongkir is the app's tariff, confirmed by admin. */
   instantApp?: string | null;
   /** Biteship live quote snapshot (if buyer picked one); overrides "sesuai tarif aplikasi". */
@@ -751,6 +803,19 @@ function OngkirLines({
   /** Free delivery Natal; same 10rb cap as FREEONGKIR, never both. */
   natalDiscount?: number;
 }) {
+  if (mode === "jatim")
+    return (
+      <>
+        <div className="flex justify-between">
+          <span className="text-muted">Ongkir Jatim · flat</span>
+          <span className="font-semibold text-ink">{rupiah(JATIM_FLAT_FEE)}</span>
+        </div>
+        <div className="flex justify-between border-t border-dashed border-leaf-100 pt-1.5">
+          <span className="font-semibold text-ink">Total</span>
+          <span className="text-xl font-extrabold text-leaf-900">{rupiah(subtotal + JATIM_FLAT_FEE)}</span>
+        </div>
+      </>
+    );
   if (instantApp)
     return (
       <>
@@ -763,7 +828,7 @@ function OngkirLines({
           )}
         </div>
         <div className="flex justify-between border-t border-dashed border-leaf-100 pt-1.5">
-          <span className="font-semibold text-ink">{instantRate ? "Estimasi total" : "Total belanja"}</span>
+          <span className="font-semibold text-ink">{instantRate ? "Total" : "Total belanja"}</span>
           <span className="text-xl font-extrabold text-leaf-900">
             {rupiah(subtotal + (instantRate?.price ?? 0))}
           </span>
@@ -933,10 +998,12 @@ function ShipPicker({
   form,
   onChange,
   instantRates,
+  jatimEligible,
 }: {
   form: Form;
   onChange: (patch: Partial<Form>) => void;
   instantRates: ReturnType<typeof useInstantRates>;
+  jatimEligible: boolean;
 }) {
   const opt = (on: boolean) =>
     `flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left ring-1 ${on ? "bg-leaf-50 ring-leaf-500" : "ring-leaf-100 hover:ring-leaf-200"}`;
@@ -948,16 +1015,25 @@ function ShipPicker({
           <Truck className="mt-0.5 h-4 w-4 shrink-0 text-leaf-700" />
           <span>
             <span className="block text-sm font-semibold text-ink">Kurir Healthila</span>
-            <span className="block text-xs text-muted">Jadwal pagi / siang / sore. Ongkir sesuai zona, bisa bayar QRIS.</span>
+            <span className="block text-xs text-muted">Kota Malang &amp; sekitarnya. Jadwal pagi / siang / sore, ongkir sesuai zona, bisa bayar QRIS.</span>
           </span>
         </button>
         <button type="button" onClick={() => onChange({ ship: "instan" })} className={opt(form.ship === "instan")}>
           <Bike className="mt-0.5 h-4 w-4 shrink-0 text-leaf-700" />
           <span>
             <span className="block text-sm font-semibold text-ink">Instan via ojol — lebih cepat</span>
-            <span className="block text-xs text-muted">Live quote GoSend, GrabExpress, Borzo dkk via Biteship. Pembayaran dikonfirmasi admin via WhatsApp (tidak bisa QRIS).</span>
+            <span className="block text-xs text-muted">Live quote GoSend, GrabExpress, Paxel, Borzo dkk via Biteship. Bayar QRIS langsung setelah pilih kurir.</span>
           </span>
         </button>
+        {jatimEligible && (
+          <button type="button" onClick={() => onChange({ ship: "jatim", instantRate: null, app: null })} className={opt(form.ship === "jatim")}>
+            <Truck className="mt-0.5 h-4 w-4 shrink-0 text-leaf-700" />
+            <span>
+              <span className="block text-sm font-semibold text-ink">Luar Kota Malang (Jawa Timur) · {rupiah(JATIM_FLAT_FEE)}</span>
+              <span className="block text-xs text-muted">Flat rate untuk alamat Jatim di luar Malang. Maks {JATIM_MAX_WEIGHT_G / 1000} kg per order. Estimasi tiba malam / pagi hari. Bisa bayar QRIS.</span>
+            </span>
+          </button>
+        )}
       </div>
       {form.ship === "instan" && <InstantRatesPicker form={form} onChange={onChange} state={instantRates} />}
     </div>
@@ -980,7 +1056,7 @@ function InstantRatesPicker({
   if (state.loading) {
     return <p className="mt-2 text-xs text-muted">Mengecek tarif ojol…</p>;
   }
-  if (state.rates.length === 0 && state.resolved) {
+  if (state.info.rates.length === 0 && state.resolved) {
     // Biteship tidak dapat quote (alamat luar area, atau semua courier sibuk) — fallback ke picker lama supaya buyer tetap bisa pilih app.
     return (
       <div className="mt-2 space-y-2">
@@ -1005,7 +1081,7 @@ function InstantRatesPicker({
   }
   return (
     <div className="mt-2 space-y-1.5">
-      {state.rates.map((r) => {
+      {state.info.rates.map((r) => {
         const on = form.instantRate?.courierCode === r.courierCode && form.instantRate?.serviceCode === r.serviceCode;
         return (
           <button
@@ -1132,7 +1208,9 @@ function buildMessage(items: CartItem[], total: number, f: Form, code: string | 
       ? f.instantRate
         ? `Pengiriman: INSTAN · ${f.instantRate.label} · ${rupiah(f.instantRate.price)}${f.instantRate.duration ? ` (${f.instantRate.duration})` : ""} — quote Biteship`
         : `Pengiriman: INSTAN via ${f.app ?? "ojol"} (ongkir sesuai tarif aplikasi)`
-      : null,
+      : f.ship === "jatim"
+        ? `Pengiriman: JATIM FLAT ${rupiah(JATIM_FLAT_FEE)} (ETA malam/pagi, admin book kurir)`
+        : null,
     f.date
       ? `Tanggal kirim: ${new Date(f.date + "T00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`
       : null,
@@ -1145,13 +1223,14 @@ function buildMessage(items: CartItem[], total: number, f: Form, code: string | 
     .join("\n");
 }
 
-/** Order-level note for the CRM: buyer note plus any per-item requests plus instant quote snapshot. */
-function orderNotes(items: CartItem[], buyerNote: string, instantRate?: InstantRateOption | null) {
+/** Order-level note for the CRM: buyer note plus per-item requests plus instant quote snapshot plus jatim flat marker. */
+function orderNotes(items: CartItem[], buyerNote: string, instantRate?: InstantRateOption | null, jatim = false) {
   const parts = [
     buyerNote.trim(),
     instantRate
       ? `INSTAN (Biteship quote): ${instantRate.label} · ${rupiah(instantRate.price)}${instantRate.duration ? ` (${instantRate.duration})` : ""}`
       : null,
+    jatim ? `JATIM FLAT · ${rupiah(JATIM_FLAT_FEE)} · ETA malam/pagi (admin book kurir)` : null,
     ...items.filter((i) => i.note).map((i) => `${i.name}: ${i.note}`),
   ].filter(Boolean);
   return parts.length ? parts.join("\n").slice(0, 500) : null;
