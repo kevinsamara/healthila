@@ -1,38 +1,38 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchInstantRates, type InstantRateItem, type InstantRateOption } from "./actions";
+import { fetchInstantRates, type InstantRateItem, type ShippingInfo } from "./actions";
 
 export type InstantRatesState = {
   loading: boolean;
-  rates: InstantRateOption[];
-  /** True once an address + items combo has been fetched (even if result empty). */
+  info: ShippingInfo;
+  /** True once an address + items combo has been fetched (even if empty). */
   resolved: boolean;
 };
 
+const EMPTY: ShippingInfo = { rates: [], destination: null, weightGrams: null };
+
 /**
- * Debounced quote dari Biteship untuk ongkir instan. Re-fetch tiap address
- * atau snapshot items berubah. Kalau alamat kurang lengkap atau Biteship
- * tidak return apa pun, rates tetap kosong — UI di CartView fallback ke
- * chip picker lama ("tarif dikonfirmasi admin").
+ * Debounced quote dari Biteship + destination info. Re-fetch tiap address
+ * atau snapshot items berubah. destination digunakan untuk deteksi Jatim
+ * non-Malang (flat shipping) + display courier chip di admin CRM.
  */
 export function useInstantRates(address: string, items: InstantRateItem[]): InstantRatesState {
-  const [state, setState] = useState<InstantRatesState>({ loading: false, rates: [], resolved: false });
-  // Snapshot items ke string supaya useEffect tidak retrigger tiap re-render.
-  const itemsKey = items.map((i) => `${i.qty}:${i.variant ?? ""}:${i.basePerUnit ?? ""}`).join("|");
+  const [state, setState] = useState<InstantRatesState>({ loading: false, info: EMPTY, resolved: false });
+  const itemsKey = items.map((i) => `${i.qty}:${i.price}:${i.variant ?? ""}:${i.basePerUnit ?? ""}`).join("|");
   useEffect(() => {
     const a = address.trim();
     if (a.length < 15 || items.length === 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reset when address/items invalid
-      setState({ loading: false, rates: [], resolved: false });
+      setState({ loading: false, info: EMPTY, resolved: false });
       return;
     }
     let live = true;
     setState((s) => ({ ...s, loading: true }));
     const id = setTimeout(async () => {
-      const rates = await fetchInstantRates(a, items).catch(() => [] as InstantRateOption[]);
+      const info = await fetchInstantRates(a, items).catch(() => EMPTY);
       if (!live) return;
-      setState({ loading: false, rates, resolved: true });
+      setState({ loading: false, info, resolved: true });
     }, 900);
     return () => {
       live = false;
