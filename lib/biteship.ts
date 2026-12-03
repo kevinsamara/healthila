@@ -127,11 +127,18 @@ type BiteshipPricing = {
  * Fallback null kalau tidak ditemukan.
  */
 export async function geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
-  const key = process.env.GOOGLE_MAPS_API_KEY;
+  // Pakai dedicated server-side key (tanpa HTTP referrer restriction, scope
+  // ke Geocoding API saja). Fallback ke GOOGLE_MAPS_API_KEY supaya projek
+  // yang belum di-split tidak langsung putus.
+  const geocodeKey = process.env.GOOGLE_GEOCODE_API_KEY?.trim();
+  const mapsKey = process.env.GOOGLE_MAPS_API_KEY?.trim();
+  const key = geocodeKey || mapsKey;
+  const keySource = geocodeKey ? "GOOGLE_GEOCODE_API_KEY" : mapsKey ? "GOOGLE_MAPS_API_KEY (fallback)" : "none";
   if (!key) {
-    console.warn("[geocode] GOOGLE_MAPS_API_KEY not set — cannot resolve address");
+    console.warn("[geocode] neither GOOGLE_GEOCODE_API_KEY nor GOOGLE_MAPS_API_KEY set");
     return null;
   }
+  console.info("[geocode] using", keySource, "key suffix:", key.slice(-6));
   if (address.trim().length < 8) return null;
   try {
     const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
