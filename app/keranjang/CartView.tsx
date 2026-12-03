@@ -112,8 +112,11 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
     !!dest?.city &&
     !MALANG_CITY_KEYWORDS.test(dest.city) &&
     (weightGrams ?? 0) <= JATIM_MAX_WEIGHT_G;
+  // Jatim flat: RPC strict QRIS only — treat payChoice sebagai "qris" meski
+  // user masih punya stale "wa" dari ship mode sebelumnya (opsi WA di-hide).
+  const effectivePayChoice = jatim ? "qris" : payChoice;
   const payQris =
-    payChoice === "qris" &&
+    effectivePayChoice === "qris" &&
     confirmOnly.length === 0 &&
     ((!instant && !jatim && ongkir.fee != null && !ongkir.loading) ||
       (instant && form.instantRate != null) ||
@@ -539,24 +542,28 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                   </p>
                   <div className="space-y-2">
                     <PayOption
-                      selected={payChoice === "qris"}
+                      selected={effectivePayChoice === "qris"}
                       onClick={() => setPayChoice("qris")}
                       title="QRIS"
                       subtitle="Semua bank & e-wallet, verifikasi otomatis"
                       badge="Direkomendasikan"
                       logo={<Image src="/icons/qris.svg" alt="QRIS" width={56} height={22} className="h-6 w-auto" unoptimized />}
                     />
-                    <PayOption
-                      selected={payChoice === "wa"}
-                      onClick={() => setPayChoice("wa")}
-                      title="Konfirmasi via WhatsApp"
-                      subtitle="Admin konfirmasi total & cara bayar lewat chat"
-                      logo={
-                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-leaf-50">
-                          <Image src="/icons/whatsapp.svg" alt="WhatsApp" width={20} height={20} className="h-5 w-5" unoptimized />
-                        </span>
-                      }
-                    />
+                    {/* Jatim flat: fee pasti Rp20k, RPC validasi strict QRIS only — hide opsi WA
+                        supaya user tidak klik lalu kena error "ongkir flat Jatim harus via QRIS". */}
+                    {!jatim && (
+                      <PayOption
+                        selected={payChoice === "wa"}
+                        onClick={() => setPayChoice("wa")}
+                        title="Konfirmasi via WhatsApp"
+                        subtitle="Admin konfirmasi total & cara bayar lewat chat"
+                        logo={
+                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-leaf-50">
+                            <Image src="/icons/whatsapp.svg" alt="WhatsApp" width={20} height={20} className="h-5 w-5" unoptimized />
+                          </span>
+                        }
+                      />
+                    )}
                   </div>
                 </div>
               );
