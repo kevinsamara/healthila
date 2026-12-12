@@ -1,9 +1,8 @@
 "use server";
 
 import { parsePhoneNumberFromString } from "libphonenumber-js";
-import { after } from "next/server";
 import { z } from "zod";
-import { notifyNewWebOrder, type PlacedOrder } from "@/lib/notify";
+import type { PlacedOrder } from "@/lib/notify";
 import { fetchOngkir, type OngkirEstimate } from "@/lib/ongkir";
 import { rupiah } from "@/lib/format";
 import { getProducts } from "@/lib/catalog";
@@ -141,8 +140,9 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
       p_shipping_lat: input.shippingLat ?? null,
       p_shipping_lng: input.shippingLng ?? null,
     });
-    // Only brand-new orders are announced; an idempotent retry returns created=false.
-    if (res.created) after(() => notifyNewWebOrder(res as PlacedOrder));
+    // The staff-group "PESANAN WEBSITE BARU" message is sent by the CRM only
+    // (pg_cron web-notify-sweep, stamps orders.web_notified_at). Sending it here
+    // too made every order arrive twice (owner, Dec 2026).
     return {
       ok: true,
       code: res.code,
