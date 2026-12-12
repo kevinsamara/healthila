@@ -60,6 +60,17 @@ export function nextDeliveryDate(today = jakartaNow().date) {
   return isSunday(d) ? addDays(d, 1) : d;
 }
 
+/**
+ * Earliest day a courier run can still take the order: today while a run is
+ * open (not Sunday), otherwise the next delivery day. Checkout pre-fills the
+ * date with this — an empty date used to mean "tomorrow", so a Saturday-morning
+ * order for kloter 2 landed on Monday (owner, Dec 2026).
+ */
+export function earliestDeliveryDate(slots: DeliverySlot[], now = jakartaNow()) {
+  if (!isSunday(now.date) && sameDayCutoff(slots.filter((s) => s.enabled), now)) return now.date;
+  return nextDeliveryDate(now.date);
+}
+
 /** "Senin, 9 November" */
 export const dayLabel = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
