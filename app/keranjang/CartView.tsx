@@ -170,7 +170,8 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
     );
   }
 
-  const totalItemCount = items.reduce((n, i) => n + i.qty, 0);
+  // Products, not summed quantities: weighed items (0,728 kg) made this "3,7279999999999998".
+  const totalItemCount = items.length;
   function askClear() {
     if (typeof window !== "undefined" && window.confirm("Kosongkan keranjang? Semua produk akan dihapus.")) clearCart();
   }
@@ -490,7 +491,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
             <h2 className="text-lg font-bold text-ink">Ringkasan Pesanan</h2>
             <div className="mt-3 space-y-1.5 border-t border-leaf-100 pt-4 text-sm">
               <div className="flex justify-between">
-                <span className="text-muted">Subtotal ({totalItemCount} item)</span>
+                <span className="text-muted">Subtotal ({totalItemCount} produk)</span>
                 <span className="font-semibold text-ink">{rupiah(total)}</span>
               </div>
               {appliedVoucher && (
