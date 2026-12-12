@@ -334,9 +334,10 @@ body {
   .hero-swing { animation: none; }
 }
 
-/* Pages with their own bottom actions (parcel builder) hide the floating
-   WhatsApp / CS buttons on phones so they don't cover "Lanjut". */
-@media (max-width: 639px) {
+/* Pages with their own bottom actions (parcel builder "Lanjut", checkout
+   "Buat pesanan") hide the floating WhatsApp / CS buttons on phones and
+   tablets so they don't cover those buttons. */
+@media (max-width: 1023px) {
   body:has([data-hide-fab]) .hl-fab {
     display: none;
   }

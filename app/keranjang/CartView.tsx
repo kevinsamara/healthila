@@ -14,6 +14,7 @@ import {
   isSunday,
   jakartaNow,
   nextDeliveryDate,
+  earliestDeliveryDate,
   sameDayCutoff,
   slotOpen,
   slotTime,
@@ -69,6 +70,12 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   const items = useCart();
   const [form, setForm] = useState<Form>({ name: "", phone: "", address: "", date: "", notes: "", slot: null, ship: "kurir", app: null, instantRate: null });
   const [dateError, setDateError] = useState<string | null>(null);
+  // Show the delivery date instead of leaving it blank (blank used to mean
+  // "tomorrow" even when today's kloter was still open). Browser-only: the page is cached.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- needs the browser clock
+    setForm((f) => (f.date ? f : { ...f, date: earliestDeliveryDate(slots) }));
+  }, [slots]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -199,8 +206,8 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         name: form.name,
         phone: form.phone,
         address: form.address,
-        // Instant goes out as soon as possible (Monday when today is Sunday).
-        date: form.date || (instant ? instantDate() : null),
+        // Empty date = as soon as possible: today while a run is open, else the next delivery day (never Sunday).
+        date: form.date || (instant || jatim ? instantDate() : earliestDeliveryDate(slots)),
         slot: instant || jatim ? null : form.slot,
         instant: instant ? form.instantRate?.label ?? form.app : null,
         payment: payQris ? "qris" : null,
@@ -285,7 +292,8 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   };
 
   return (
-    <form onSubmit={checkout}>
+    // data-hide-fab: on phones & tablets the floating WhatsApp / Hila buttons covered "Buat pesanan" (globals.css).
+    <form onSubmit={checkout} data-hide-fab>
       {/* Cart header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -450,7 +458,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                       ? "Kosong = secepatnya; waktu kirim dikonfirmasi admin. Minggu libur."
                       : jatim
                         ? "Kirim hari ini → tiba malam / pagi besok. Minggu libur."
-                        : `Kosong = dikirim ${dayLabel(nextDeliveryDate())}. Minggu libur, tidak ada pengiriman.`
+                        : "Kosong = dikirim secepatnya (hari ini kalau kloter masih buka). Minggu libur."
                 }
               >
                 <input type="date" value={form.date} onChange={setDate} min={today()} className={input} />
