@@ -13,9 +13,10 @@ import { webRpc, WebRpcError } from "@/lib/web-rpc";
  * migration 0101) and posts it to the same staff WhatsApp group as new web
  * orders. It is a lead: no prices, staff follow up on WhatsApp.
  *
- * Recipient (nama / no HP / alamat penerima) is optional. web_parcel_requests has
- * no recipient columns yet, so it is saved at the top of `notes` (the RPC keeps
- * 500 chars) and shown on its own lines in the staff notification.
+ * Recipient (nama / no HP / alamat penerima) is optional. It is stored in
+ * web_parcel_requests.recipient_* (healthila-crm migration 0188), and "Jadikan
+ * order" in the CRM copies it to orders.recipient_name / recipient_phone and the
+ * delivery address. Apply 0188 before deploying this, or the RPC ignores the keys.
  */
 
 const Input = z.object({
@@ -42,21 +43,6 @@ const Input = z.object({
 export type ParcelRequestInput = z.input<typeof Input>;
 type ParcelRequest = z.output<typeof Input>;
 
-const NOTES_MAX = 500;
-
-/** "Penerima: …" line for the CRM notes, or null when nothing was filled in. */
-function recipientLine(d: { recipientName: string; recipientPhone: string; recipientAddress: string }): string | null {
-  const parts = [d.recipientName, d.recipientPhone, d.recipientAddress].map((x) => x.trim()).filter(Boolean);
-  return parts.length ? `Penerima: ${parts.join(" · ")}` : null;
-}
-
-/** Recipient first so it survives the RPC's 500-char cut; the buyer's own notes after it. */
-function composeNotes(d: ParcelRequest): string {
-  const line = recipientLine(d);
-  if (!line) return d.notes;
-  const rest = d.notes.trim();
-  return (rest ? `${line}\n${rest}` : line).slice(0, NOTES_MAX);
-}
 
 export async function submitParcelRequest(
   raw: ParcelRequestInput,
@@ -66,9 +52,11 @@ export async function submitParcelRequest(
   const d = parsed.data;
   const phone = parsePhoneNumberFromString(d.phone, "ID");
   if (!phone || !phone.isValid()) return { ok: false, error: "Nomor WhatsApp tidak valid. Contoh: 0812 3456 7890" };
+  let recipientE164: string | null = null;
   if (d.recipientPhone) {
     const rp = parsePhoneNumberFromString(d.recipientPhone, "ID");
     if (!rp || !rp.isValid()) return { ok: false, error: "No. HP penerima tidak valid. Contoh: 0812 3456 7890" };
+    recipientE164 = rp.number;
     d.recipientPhone = rp.formatInternational();
   }
 
@@ -90,7 +78,10 @@ export async function submitParcelRequest(
         card_from: d.cardFrom,
         card_message: d.cardMessage,
         needed_date: d.date,
-        notes: composeNotes(d),
+        notes: d.notes,
+        recipient_name: d.recipientName || null,
+        recipient_phone: recipientE164,
+        recipient_address: d.recipientAddress || null,
       },
     });
     after(() => notifyStaff(res, d));
