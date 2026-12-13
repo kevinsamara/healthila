@@ -12,6 +12,11 @@ import { webRpc, WebRpcError } from "@/lib/web-rpc";
  * Saves a parcel consultation to the CRM (web_parcel_request, healthila-crm
  * migration 0101) and posts it to the same staff WhatsApp group as new web
  * orders. It is a lead: no prices, staff follow up on WhatsApp.
+ *
+ * Recipient (nama / no HP / alamat penerima) is optional. It is stored in
+ * web_parcel_requests.recipient_* (healthila-crm migration 0188), and "Jadikan
+ * order" in the CRM copies it to orders.recipient_name / recipient_phone and the
+ * delivery address. Apply 0188 before deploying this, or the RPC ignores the keys.
  */
 
 const Input = z.object({
@@ -30,9 +35,14 @@ const Input = z.object({
   cardMessage: z.string().max(300),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   notes: z.string().max(500),
+  recipientName: z.string().trim().max(120).default(""),
+  recipientPhone: z.string().trim().max(30).default(""),
+  recipientAddress: z.string().trim().max(250).default(""),
 });
 
-export type ParcelRequestInput = z.infer<typeof Input>;
+export type ParcelRequestInput = z.input<typeof Input>;
+type ParcelRequest = z.output<typeof Input>;
+
 
 export async function submitParcelRequest(
   raw: ParcelRequestInput,
@@ -42,6 +52,13 @@ export async function submitParcelRequest(
   const d = parsed.data;
   const phone = parsePhoneNumberFromString(d.phone, "ID");
   if (!phone || !phone.isValid()) return { ok: false, error: "Nomor WhatsApp tidak valid. Contoh: 0812 3456 7890" };
+  let recipientE164: string | null = null;
+  if (d.recipientPhone) {
+    const rp = parsePhoneNumberFromString(d.recipientPhone, "ID");
+    if (!rp || !rp.isValid()) return { ok: false, error: "No. HP penerima tidak valid. Contoh: 0812 3456 7890" };
+    recipientE164 = rp.number;
+    d.recipientPhone = rp.formatInternational();
+  }
 
   try {
     const res = await webRpc<{ code: string; customer: boolean; verified: boolean; phone: string }>("web_parcel_request", {
@@ -62,6 +79,9 @@ export async function submitParcelRequest(
         card_message: d.cardMessage,
         needed_date: d.date,
         notes: d.notes,
+        recipient_name: d.recipientName || null,
+        recipient_phone: recipientE164,
+        recipient_address: d.recipientAddress || null,
       },
     });
     after(() => notifyStaff(res, d));
@@ -71,7 +91,7 @@ export async function submitParcelRequest(
   }
 }
 
-async function notifyStaff(res: { code: string; customer: boolean; verified: boolean; phone: string }, d: ParcelRequestInput) {
+async function notifyStaff(res: { code: string; customer: boolean; verified: boolean; phone: string }, d: ParcelRequest) {
   const target = process.env.SORTIR_GROUP_ID;
   if (!target) return;
   const date = d.date
@@ -93,6 +113,11 @@ async function notifyStaff(res: { code: string; customer: boolean; verified: boo
     d.addons ? `➕ Add-on: ${rupiah(d.addons)} · estimasi mulai ${rupiah(d.minPrice)}` : `Estimasi mulai ${rupiah(d.minPrice)}`,
     `📅 Dibutuhkan: ${date}`,
     d.cardMessage.trim() ? `💌 "${d.cardMessage.trim()}"${d.cardTo ? ` — untuk ${d.cardTo}` : ""}${d.cardFrom ? `, dari ${d.cardFrom}` : ""}` : null,
+    d.recipientName || d.recipientPhone || d.recipientAddress ? "" : null,
+    d.recipientName || d.recipientPhone || d.recipientAddress ? "🎁 *Penerima*" : null,
+    d.recipientName ? `👤 ${d.recipientName}` : null,
+    d.recipientPhone ? `📱 ${d.recipientPhone}` : null,
+    d.recipientAddress ? `📍 ${d.recipientAddress}` : null,
     d.notes.trim() ? `📝 ${d.notes.trim()}` : null,
   ]
     .filter((l): l is string => l !== null)
