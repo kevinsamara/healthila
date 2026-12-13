@@ -12,6 +12,10 @@ import { webRpc, WebRpcError } from "@/lib/web-rpc";
  * Saves a parcel consultation to the CRM (web_parcel_request, healthila-crm
  * migration 0101) and posts it to the same staff WhatsApp group as new web
  * orders. It is a lead: no prices, staff follow up on WhatsApp.
+ *
+ * Recipient (nama / no HP / alamat penerima) is optional. web_parcel_requests has
+ * no recipient columns yet, so it is saved at the top of `notes` (the RPC keeps
+ * 500 chars) and shown on its own lines in the staff notification.
  */
 
 const Input = z.object({
@@ -30,9 +34,29 @@ const Input = z.object({
   cardMessage: z.string().max(300),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   notes: z.string().max(500),
+  recipientName: z.string().trim().max(120).default(""),
+  recipientPhone: z.string().trim().max(30).default(""),
+  recipientAddress: z.string().trim().max(250).default(""),
 });
 
-export type ParcelRequestInput = z.infer<typeof Input>;
+export type ParcelRequestInput = z.input<typeof Input>;
+type ParcelRequest = z.output<typeof Input>;
+
+const NOTES_MAX = 500;
+
+/** "Penerima: …" line for the CRM notes, or null when nothing was filled in. */
+function recipientLine(d: { recipientName: string; recipientPhone: string; recipientAddress: string }): string | null {
+  const parts = [d.recipientName, d.recipientPhone, d.recipientAddress].map((x) => x.trim()).filter(Boolean);
+  return parts.length ? `Penerima: ${parts.join(" · ")}` : null;
+}
+
+/** Recipient first so it survives the RPC's 500-char cut; the buyer's own notes after it. */
+function composeNotes(d: ParcelRequest): string {
+  const line = recipientLine(d);
+  if (!line) return d.notes;
+  const rest = d.notes.trim();
+  return (rest ? `${line}\n${rest}` : line).slice(0, NOTES_MAX);
+}
 
 export async function submitParcelRequest(
   raw: ParcelRequestInput,
@@ -42,6 +66,11 @@ export async function submitParcelRequest(
   const d = parsed.data;
   const phone = parsePhoneNumberFromString(d.phone, "ID");
   if (!phone || !phone.isValid()) return { ok: false, error: "Nomor WhatsApp tidak valid. Contoh: 0812 3456 7890" };
+  if (d.recipientPhone) {
+    const rp = parsePhoneNumberFromString(d.recipientPhone, "ID");
+    if (!rp || !rp.isValid()) return { ok: false, error: "No. HP penerima tidak valid. Contoh: 0812 3456 7890" };
+    d.recipientPhone = rp.formatInternational();
+  }
 
   try {
     const res = await webRpc<{ code: string; customer: boolean; verified: boolean; phone: string }>("web_parcel_request", {
@@ -61,7 +90,7 @@ export async function submitParcelRequest(
         card_from: d.cardFrom,
         card_message: d.cardMessage,
         needed_date: d.date,
-        notes: d.notes,
+        notes: composeNotes(d),
       },
     });
     after(() => notifyStaff(res, d));
@@ -71,7 +100,7 @@ export async function submitParcelRequest(
   }
 }
 
-async function notifyStaff(res: { code: string; customer: boolean; verified: boolean; phone: string }, d: ParcelRequestInput) {
+async function notifyStaff(res: { code: string; customer: boolean; verified: boolean; phone: string }, d: ParcelRequest) {
   const target = process.env.SORTIR_GROUP_ID;
   if (!target) return;
   const date = d.date
@@ -93,6 +122,11 @@ async function notifyStaff(res: { code: string; customer: boolean; verified: boo
     d.addons ? `➕ Add-on: ${rupiah(d.addons)} · estimasi mulai ${rupiah(d.minPrice)}` : `Estimasi mulai ${rupiah(d.minPrice)}`,
     `📅 Dibutuhkan: ${date}`,
     d.cardMessage.trim() ? `💌 "${d.cardMessage.trim()}"${d.cardTo ? ` — untuk ${d.cardTo}` : ""}${d.cardFrom ? `, dari ${d.cardFrom}` : ""}` : null,
+    d.recipientName || d.recipientPhone || d.recipientAddress ? "" : null,
+    d.recipientName || d.recipientPhone || d.recipientAddress ? "🎁 *Penerima*" : null,
+    d.recipientName ? `👤 ${d.recipientName}` : null,
+    d.recipientPhone ? `📱 ${d.recipientPhone}` : null,
+    d.recipientAddress ? `📍 ${d.recipientAddress}` : null,
     d.notes.trim() ? `📝 ${d.notes.trim()}` : null,
   ]
     .filter((l): l is string => l !== null)

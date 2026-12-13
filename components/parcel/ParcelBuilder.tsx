@@ -76,6 +76,9 @@ const SHAPE_ICON: Record<string, LucideIcon> = { tas: ShoppingBag, box: Gift, to
 
 const STEPS = ["Wadah", "Acara", "Budget", "Buah", "Pita", "Ucapan", "Kirim"] as const;
 const ANY = " (apa saja)";
+/** Sent as the only "fruit" when the buyer leaves the choice to Healthila (the CRM needs at least one, max 40 chars). */
+export const HEALTHILA_PICK = "Serahkan ke Healthila (buah terbaik)";
+type FruitMode = "healthila" | "manual" | null;
 
 export function ParcelBuilder({ containers, fruits }: { containers: ContainerOption[]; fruits: FruitGroup[] }) {
   const [step, setStep] = useState(0);
@@ -83,12 +86,14 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
   const [occasion, setOccasion] = useState<string | null>(null);
   const [budget, setBudget] = useState<number | null>(null);
   const [customBudget, setCustomBudget] = useState("");
+  const [fruitMode, setFruitMode] = useState<FruitMode>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [openGroup, setOpenGroup] = useState<string | null>(fruits[0]?.name ?? null);
   const [ribbonName, setRibbonName] = useState(RIBBON_FREE);
   const [cardStyle, setCardStyle] = useState<(typeof CARD_STYLES)[number]["key"]>("healthila");
   const [card, setCard] = useState({ to: "", from: "", message: "" });
   const [contact, setContact] = useState({ name: "", phone: "", date: "", notes: "" });
+  const [recipient, setRecipient] = useState({ name: "", phone: "", address: "" });
   const [verifiedPhone, setVerifiedPhone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [doneCode, setDoneCode] = useState<string | null>(null);
@@ -117,15 +122,20 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
   // One fruit per picked item: the variety's own PNG, else its fruit type's.
   const visualFruits = useMemo(
     () =>
-      picked.map((p) => {
+      fruitMode === "healthila"
+        ? // Left to Healthila: show a few fruit types so the preview isn't an empty basket.
+          fruits.slice(0, 5).map((g) => ({ emoji: "", art: g.art ?? g.items[0]?.art ?? null }))
+        : picked.map((p) => {
         const g = fruits.find((f) => p === f.name + ANY || f.items.some((i) => i.name === p));
         const item = g?.items.find((i) => i.name === p);
         return { emoji: "", art: item?.art ?? g?.art ?? null };
       }),
-    [picked, fruits],
+    [fruitMode, picked, fruits],
   );
 
-  const canNext = [true, !!occasion, budgetOk, picked.length > 0, true, true, true][step];
+  const fruitList = fruitMode === "healthila" ? [HEALTHILA_PICK] : picked;
+  const fruitLabel = fruitMode === "healthila" ? "Dipilihkan Healthila (buah terbaik hari ini)" : picked.join(", ");
+  const canNext = [true, !!occasion, budgetOk, fruitMode === "healthila" || picked.length > 0, true, true, true][step];
 
   function toggle(name: string) {
     setPicked((p) => (p.includes(name) ? p.filter((x) => x !== name) : [...p, name]));
@@ -144,7 +154,7 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
         shape: container.label,
         occasion,
         budget: budgetValue,
-        fruits: picked,
+        fruits: fruitList,
         ribbon: ribbonName,
         cardStyle: CARD_STYLES.find((c) => c.key === cardStyle)!.label,
         cardTo: cardStyle === "none" ? "" : card.to,
@@ -154,6 +164,9 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
         minPrice,
         date: contact.date || null,
         notes: contact.notes,
+        recipientName: recipient.name,
+        recipientPhone: recipient.phone,
+        recipientAddress: recipient.address,
       });
       if (res.ok) {
         trackEvent("generate_lead", { lead_type: "konsultasi_parcel", currency: "IDR", value: minPrice });
@@ -170,7 +183,7 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
     `🧺 Wadah: ${container.label} (mulai ${rupiah(container.start)})`,
     `🎉 Acara: ${occasion ?? "-"}`,
     `💰 Budget: ${budgetValue ? rupiah(budgetValue) : "-"}`,
-    `🍇 Buah pilihan: ${picked.join(", ") || "-"}`,
+    `🍇 Buah pilihan: ${fruitLabel || "-"}`,
     `🎀 Pita: ${ribbonName}${ribbonCost ? ` (+${rupiah(ribbonCost)})` : " (gratis)"}`,
     `💌 ${cardLabel}${cardCost ? ` (+${rupiah(cardCost)})` : ""}`,
     cardStyle !== "none" && card.message.trim() ? `"${card.message.trim()}"` : null,
@@ -181,6 +194,9 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
     contact.date
       ? `Tanggal dibutuhkan: ${new Date(contact.date + "T00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`
       : null,
+    recipient.name.trim() ? `Nama penerima: ${recipient.name.trim()}` : null,
+    recipient.phone.trim() ? `No. HP penerima: ${recipient.phone.trim()}` : null,
+    recipient.address.trim() ? `Alamat penerima: ${recipient.address.trim()}` : null,
     contact.notes.trim() ? `Catatan: ${contact.notes.trim()}` : null,
     "",
     "Mohon dibantu rekomendasi isi & jumlahnya. Terima kasih!",
@@ -316,43 +332,64 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
           )}
 
           {step === 3 && (
-            <Step title="Buah apa saja yang diinginkan?" hint="Pilih jenis atau varietas spesifik — tidak perlu jumlah, tim kami yang mengatur komposisinya.">
-              <div className="space-y-2">
-                {fruits.map((g) => {
-                  const count = picked.filter((p) => p === g.name + ANY || g.items.some((i) => i.name === p)).length;
-                  const open = openGroup === g.name;
-                  return (
-                    <div key={g.name} className={`rounded-2xl ring-1 transition ${count ? "bg-plum-50/60 ring-plum-200" : "bg-[#f7f6f2] ring-transparent"}`}>
-                      <button
-                        type="button"
-                        onClick={() => setOpenGroup(open ? null : g.name)}
-                        className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
-                        aria-expanded={open}
-                      >
-                        <FruitIcon g={g} />
-                        <span className="flex-1 font-bold text-ink">{g.name}</span>
-                        {count > 0 && <span className="rounded-full bg-plum-700 px-2 py-0.5 text-xs font-bold text-white">{count}</span>}
-                        <span className="text-xs text-muted">{g.items.length} pilihan</span>
-                        <span className={`text-muted transition ${open ? "rotate-180" : ""}`}>▾</span>
-                      </button>
-                      {open && (
-                        <div className="flex flex-wrap gap-2 px-3 pb-3">
-                          <Pill on={picked.includes(g.name + ANY)} onClick={() => toggle(g.name + ANY)}>
-                            <Sparkles className="mr-1 inline h-3.5 w-3.5" />
-                            {g.name} apa saja (pilihkan terbaik)
-                          </Pill>
-                          {g.items.map((i) => (
-                            <Pill key={i.id} on={picked.includes(i.name)} onClick={() => toggle(i.name)}>
-                              {i.name}
-                            </Pill>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+            <Step title="Buah apa saja yang diinginkan?" hint="Tidak perlu jumlah, tim kami yang mengatur komposisinya.">
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <ModeCard
+                  active={fruitMode === "healthila"}
+                  onClick={() => setFruitMode("healthila")}
+                  badge="A"
+                  title="Serahkan ke Healthila"
+                  desc="Tim kami pilihkan buah paling segar & cantik hari ini, sesuai budget. Paling cepat."
+                  recommended
+                />
+                <ModeCard
+                  active={fruitMode === "manual"}
+                  onClick={() => setFruitMode("manual")}
+                  badge="B"
+                  title="Pilih buah sendiri"
+                  desc="Pilih jenis atau varietas spesifik dari daftar buah."
+                />
               </div>
-              <p className="mt-4 text-sm text-muted">{picked.length ? `${picked.length} pilihan: ${picked.join(", ")}` : "Belum ada buah dipilih"}</p>
+              {fruitMode === "manual" && (
+                <div className="mt-5 space-y-2">
+                  {fruits.map((g) => {
+                    const count = picked.filter((p) => p === g.name + ANY || g.items.some((i) => i.name === p)).length;
+                    const open = openGroup === g.name;
+                    return (
+                      <div key={g.name} className={`rounded-2xl ring-1 transition ${count ? "bg-plum-50/60 ring-plum-200" : "bg-[#f7f6f2] ring-transparent"}`}>
+                        <button
+                          type="button"
+                          onClick={() => setOpenGroup(open ? null : g.name)}
+                          className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
+                          aria-expanded={open}
+                        >
+                          <FruitIcon g={g} />
+                          <span className="flex-1 font-bold text-ink">{g.name}</span>
+                          {count > 0 && <span className="rounded-full bg-plum-700 px-2 py-0.5 text-xs font-bold text-white">{count}</span>}
+                          <span className="text-xs text-muted">{g.items.length} pilihan</span>
+                          <span className={`text-muted transition ${open ? "rotate-180" : ""}`}>▾</span>
+                        </button>
+                        {open && (
+                          <div className="flex flex-wrap gap-2 px-3 pb-3">
+                            <Pill on={picked.includes(g.name + ANY)} onClick={() => toggle(g.name + ANY)}>
+                              <Sparkles className="mr-1 inline h-3.5 w-3.5" />
+                              {g.name} apa saja (pilihkan terbaik)
+                            </Pill>
+                            {g.items.map((i) => (
+                              <Pill key={i.id} on={picked.includes(i.name)} onClick={() => toggle(i.name)}>
+                                {i.name}
+                              </Pill>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {fruitMode === "manual" && (
+                <p className="mt-4 text-sm text-muted">{picked.length ? `${picked.length} pilihan: ${picked.join(", ")}` : "Belum ada buah dipilih"}</p>
+              )}
             </Step>
           )}
 
@@ -456,11 +493,38 @@ export function ParcelBuilder({ containers, fruits }: { containers: ContainerOpt
               </div>
               <Input label="Catatan lain (opsional)" value={contact.notes} onChange={(v) => setContact((c) => ({ ...c, notes: v }))} placeholder="Mis. tanpa durian, tambah bunga" />
 
+              <fieldset className="mt-6 rounded-2xl ring-1 ring-black/10 p-4">
+                <legend className="px-1 text-sm font-bold text-ink">
+                  Data penerima <span className="font-normal text-muted">(opsional)</span>
+                </legend>
+                <p className="text-xs text-muted">Isi kalau parcel dikirim ke orang lain. Boleh dikosongkan dan diatur nanti dengan admin.</p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Input label="Nama penerima" value={recipient.name} onChange={(v) => setRecipient((r) => ({ ...r, name: v }))} placeholder="Ibu Sari" />
+                  <Input
+                    label="No. HP penerima"
+                    value={recipient.phone}
+                    onChange={(v) => setRecipient((r) => ({ ...r, phone: v }))}
+                    placeholder="0812 3456 7890"
+                    inputMode="tel"
+                  />
+                </div>
+                <label className="mt-3 block text-sm font-medium text-ink">
+                  Alamat penerima
+                  <textarea
+                    value={recipient.address}
+                    onChange={(e) => setRecipient((r) => ({ ...r, address: e.target.value.slice(0, 250) }))}
+                    rows={2}
+                    placeholder="Jalan, nomor rumah, kelurahan, kecamatan"
+                    className="mt-1 w-full rounded-xl border border-black/15 px-4 py-3 outline-none focus:border-plum-500"
+                  />
+                </label>
+              </fieldset>
+
               <dl className="mt-6 grid gap-x-6 gap-y-2 rounded-2xl bg-[#f7f6f2] p-5 text-sm sm:grid-cols-2">
                 <Summary k="Wadah" v={`${container.label} — mulai ${rupiah(container.start)}`} />
                 <Summary k="Acara" v={occasion ?? "-"} />
                 <Summary k="Budget" v={budgetValue ? rupiah(budgetValue) : "-"} />
-                <Summary k="Buah" v={picked.join(", ") || "-"} />
+                <Summary k="Buah" v={fruitLabel || "-"} />
                 <Summary k="Pita" v={`${ribbonName} ${ribbonCost ? `(+${rupiah(ribbonCost)})` : "(gratis)"}`} />
                 <Summary k="Kartu" v={`${cardLabel} ${cardCost ? `(+${rupiah(cardCost)})` : ""}`} />
               </dl>
@@ -601,6 +665,48 @@ function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
+function ModeCard({
+  active,
+  onClick,
+  badge,
+  title,
+  desc,
+  recommended,
+}: {
+  active: boolean;
+  onClick: () => void;
+  badge: string;
+  title: string;
+  desc: string;
+  recommended?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`flex items-start gap-3 rounded-2xl p-4 text-left transition ${
+        active ? "bg-plum-50 ring-2 ring-plum-500" : "bg-[#f7f6f2] ring-1 ring-transparent hover:ring-black/10"
+      }`}
+    >
+      <span
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
+          active ? "bg-plum-700 text-white" : "bg-white text-plum-700"
+        }`}
+      >
+        {active ? <Check className="h-4 w-4" strokeWidth={3} /> : badge}
+      </span>
+      <span className="min-w-0">
+        <span className="flex items-center gap-1.5 font-bold text-ink">
+          {title}
+          {recommended && <Sparkles className="h-4 w-4 text-plum-500" aria-hidden />}
+        </span>
+        <span className="mt-0.5 block text-sm text-muted">{desc}</span>
+      </span>
+    </button>
+  );
+}
+
 function Step({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <section>
@@ -646,12 +752,25 @@ function Choice({ active, onClick, icon, label }: { active: boolean; onClick: ()
   );
 }
 
-function Input({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+function Input({
+  label,
+  value,
+  onChange,
+  placeholder,
+  inputMode,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+}) {
   return (
     <label className="mt-3 block text-sm font-medium text-ink first:mt-0">
       {label}
       <input
         value={value}
+        inputMode={inputMode}
         onChange={(e) => onChange(e.target.value.slice(0, 120))}
         placeholder={placeholder}
         className="mt-1 w-full rounded-xl border border-black/15 px-4 py-3 outline-none focus:border-plum-500"
