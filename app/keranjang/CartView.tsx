@@ -22,7 +22,7 @@ import {
   type InstantApp,
 } from "@/lib/delivery";
 import { FREE_SHIPPING, waLink } from "@/lib/site";
-import { applyRedeemToWebOrder, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, placeOrder } from "./actions";
+import { applyRedeemToWebOrder, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, hasParcelProduct, placeOrder } from "./actions";
 import { CartRedeemBanner } from "./CartRedeemBanner";
 import { NATAL_FREE_DELIVERY, natalShippingDiscount } from "@/lib/natal";
 import { type OngkirState, useOngkir } from "./useOngkir";
@@ -82,12 +82,17 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   const [pending, startTransition] = useTransition();
   // One idempotency key per checkout attempt, reused on retry so a double tap never makes two orders.
   const orderKey = useRef<string | null>(null);
+  // Parcel/hampers di cart → UI "Pengirim vs Penerima + Kartu ucapan" aktif.
+  const [isParcel, setIsParcel] = useState(false);
+  const [recipient, setRecipient] = useState({ name: "", phone: "", address: "", landmark: "" });
+  const [card, setCard] = useState({ to: "", from: "", message: "" });
+  // Parcel mode: kurir drop di alamat penerima, bukan pengirim. Pakai alamat
+  // itu untuk ongkir, Biteship quote, Jatim eligibility, dan submit.
+  const shipAddress = isParcel && recipient.address.trim() ? recipient.address.trim() : form.address;
   const total = cartTotal(items);
-  const ongkir = useOngkir(form.address);
-  // Biteship live quote untuk pilihan "Instan via ojol". Hanya dipakai saat
-  // ship === "instan"; hook tetap jalan di background supaya switch cepat.
+  const ongkir = useOngkir(shipAddress);
   const instantRates = useInstantRates(
-    form.address,
+    shipAddress,
     items.filter((i) => !i.bundleId).map((i) => ({ qty: i.qty, price: i.price, variant: i.variant, basePerUnit: i.basePerUnit })),
   );
   const router = useRouter();
@@ -103,10 +108,21 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
     let live = true;
     void confirmOnlyNames(productIds ? productIds.split(",") : []).then((n) => live && setConfirmOnly(n)).catch(() => {});
     void hasNatalParcel(productIds ? productIds.split(",") : []).then((n) => live && setNatal(n)).catch(() => {});
+    void hasParcelProduct(productIds ? productIds.split(",") : []).then((n) => live && setIsParcel(n)).catch(() => {});
     return () => {
       live = false;
     };
   }, [productIds]);
+  // Prefill kartu ucapan "Untuk …" dari nama penerima & "Dari …" dari nama
+  // pengirim (form.name). User tetap bisa override.
+  useEffect(() => {
+    if (!isParcel) return;
+    setCard((c) => ({
+      ...c,
+      to: c.to || recipient.name,
+      from: c.from || form.name,
+    }));
+  }, [isParcel, recipient.name, form.name]);
   // QRIS needs a known ongkir; otherwise admin confirms the total on WhatsApp.
   const instant = form.ship === "instan";
   const jatim = form.ship === "jatim";
@@ -182,6 +198,10 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
       setError("Mohon isi nama, nomor WhatsApp, dan alamat pengiriman.");
       return;
     }
+    if (isParcel && (!recipient.name.trim() || !recipient.address.trim())) {
+      setError("Isi nama & alamat penerima parcel supaya kurir tahu tujuan kirim.");
+      return;
+    }
     if (instant && !form.app && !form.instantRate) {
       setError("Pilih kurir ojol di atas sebelum lanjut checkout.");
       return;
@@ -203,10 +223,13 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
     }
     startTransition(async () => {
       const deliveryMode: "reguler" | "instant" | "jatim_flat" = instant ? "instant" : jatim ? "jatim_flat" : "reguler";
+      // `shipAddress` dikompute di atas — alamat penerima saat parcel, alamat
+      // pengirim saat bukan. Pengirim tetap jadi identitas customer (billing +
+      // WA notif), penerima jadi orders.recipient_* + alamat kirim.
       const res = await placeOrder({
         name: form.name,
         phone: form.phone,
-        address: form.address,
+        address: shipAddress,
         // Empty date = as soon as possible: today while a run is open, else the next delivery day (never Sunday).
         date: form.date || (instant || jatim ? instantDate() : earliestDeliveryDate(slots)),
         slot: instant || jatim ? null : form.slot,
@@ -224,6 +247,11 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         // Tebus Murah lines (isRedeem) skip placeOrder: price di DB bukan
         // tebus price. Mereka di-append terpisah pakai web_redeem_add_to_order
         // setelah order terbuat (lihat applyRedeemBatch di bawah).
+        recipientName: isParcel ? recipient.name.trim() || null : null,
+        recipientPhone: isParcel ? recipient.phone.trim() || null : null,
+        giftCardTo: isParcel ? card.to.trim() || null : null,
+        giftCardFrom: isParcel ? card.from.trim() || null : null,
+        giftCardMessage: isParcel ? card.message.trim() || null : null,
         lines: snapshot.filter((i) => !i.isRedeem).map((i) => ({
           productId: i.productId,
           packagingId: i.packagingId,
@@ -402,8 +430,12 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
 
           {/* Delivery & contact */}
           <section className="h-fit min-w-0 rounded-3xl bg-white p-5 ring-1 ring-leaf-100 sm:p-6">
-            <h2 className="text-lg font-bold text-ink">Pengiriman &amp; kontak</h2>
-            <p className="mt-0.5 text-sm text-muted">Isi data penerima supaya buah sampai tepat waktu.</p>
+            <h2 className="text-lg font-bold text-ink">{isParcel ? "Data pengirim & pengiriman" : "Pengiriman & kontak"}</h2>
+            <p className="mt-0.5 text-sm text-muted">
+              {isParcel
+                ? "Data pemesan (yang bayar + nama di invoice). Alamat & nama penerima parcel diisi di section di bawah."
+                : "Isi data penerima supaya buah sampai tepat waktu."}
+            </p>
             <div className="mt-2 grid grid-cols-1 gap-x-5 md:grid-cols-2">
               {profile ? (
                 <Field label="No. WhatsApp pemesan" hint="Terverifikasi — pesanan tersimpan di akun Anda.">
@@ -421,7 +453,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                   </span>
                 </Field>
               )}
-              <Field label="Nama penerima *">
+              <Field label={isParcel ? "Nama pengirim *" : "Nama penerima *"} hint={isParcel ? "Nama Kakak sebagai pemesan parcel — ter-print di invoice & kartu ucapan (Dari …)." : undefined}>
                 <input value={form.name} onChange={set("name")} autoComplete="name" className={input} />
               </Field>
             </div>
@@ -445,7 +477,10 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                 </div>
               </div>
             )}
-            <Field label="Alamat pengiriman *">
+            <Field
+              label={isParcel ? "Alamat pengirim *" : "Alamat pengiriman *"}
+              hint={isParcel ? "Alamat Kakak (billing). Alamat kurir drop parcel diisi di section penerima." : undefined}
+            >
               <textarea value={form.address} onChange={set("address")} rows={3} autoComplete="street-address" className={input} />
             </Field>
             <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} instantRates={instantRates} jatimEligible={jatimEligible} />
@@ -478,6 +513,81 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
               <SlotPicker slots={slots} date={form.date} value={form.slot} onChange={(slot) => setForm((f) => ({ ...f, slot }))} />
             )}
           </section>
+
+          {isParcel && (
+            <section className="h-fit min-w-0 rounded-3xl bg-white p-5 ring-1 ring-plum-100 sm:p-6">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🎁</span>
+                <h2 className="text-lg font-bold text-ink">Data penerima parcel</h2>
+              </div>
+              <p className="mt-0.5 text-sm text-muted">
+                Parcel dikirim ke alamat penerima (bukan pengirim). Pengirim tetap dapat notif WA & invoice atas nama Kakak.
+              </p>
+              <div className="mt-2 grid grid-cols-1 gap-x-5 md:grid-cols-2">
+                <Field label="Nama penerima *" hint="Siapa yang dituju — ter-print di kartu ucapan (Untuk …).">
+                  <input
+                    value={recipient.name}
+                    onChange={(e) => setRecipient((r) => ({ ...r, name: e.target.value }))}
+                    autoComplete="off"
+                    placeholder="Mis. Ce Ellen & Family"
+                    className={input}
+                  />
+                </Field>
+                <Field label="No. WhatsApp penerima" hint="Opsional. Kurir bisa WA kalau penerima tidak di rumah.">
+                  <input
+                    value={recipient.phone}
+                    onChange={(e) => setRecipient((r) => ({ ...r, phone: e.target.value }))}
+                    inputMode="tel"
+                    autoComplete="off"
+                    placeholder="0812 …"
+                    className={input}
+                  />
+                </Field>
+              </div>
+              <Field label="Alamat pengiriman parcel *" hint="Alamat tujuan kurir drop parcel.">
+                <textarea
+                  value={recipient.address}
+                  onChange={(e) => setRecipient((r) => ({ ...r, address: e.target.value }))}
+                  rows={3}
+                  autoComplete="off"
+                  placeholder="Jl. … No. … RT/RW …, Kelurahan, Kota — kode pos"
+                  className={input}
+                />
+              </Field>
+
+              <div className="mt-6 border-t border-leaf-100 pt-5">
+                <h3 className="text-base font-bold text-ink">Kartu ucapan</h3>
+                <p className="mt-0.5 text-sm text-muted">Ter-print di kartu Healthila yang disertakan bersama parcel.</p>
+                <div className="mt-2 grid grid-cols-1 gap-x-5 md:grid-cols-2">
+                  <Field label="Untuk">
+                    <input
+                      value={card.to}
+                      onChange={(e) => setCard((c) => ({ ...c, to: e.target.value }))}
+                      placeholder={recipient.name || "Ce Ellen & Family"}
+                      className={input}
+                    />
+                  </Field>
+                  <Field label="Dari">
+                    <input
+                      value={card.from}
+                      onChange={(e) => setCard((c) => ({ ...c, from: e.target.value }))}
+                      placeholder={form.name || "Ivang & Steven"}
+                      className={input}
+                    />
+                  </Field>
+                </div>
+                <Field label="Isi kartu ucapan">
+                  <textarea
+                    value={card.message}
+                    onChange={(e) => setCard((c) => ({ ...c, message: e.target.value }))}
+                    rows={3}
+                    placeholder="Mis. Merry Christmas & Happy New Year 🎄✨"
+                    className={input}
+                  />
+                </Field>
+              </div>
+            </section>
+          )}
 
           <TrustStrip />
         </div>

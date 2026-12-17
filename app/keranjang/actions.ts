@@ -59,6 +59,17 @@ const Input = z.object({
   shippingProvince: z.string().max(120).nullable().optional(),
   shippingLat: z.number().nullable().optional(),
   shippingLng: z.number().nullable().optional(),
+  /**
+   * Pengirim vs penerima — dipakai saat cart berisi parcel/hampers (healthila-crm
+   * 0193). Semua nullable; kalau kosong, orders.recipient_* tetap = pemesan.
+   * `address` sudah di-override ke alamat penerima di frontend saat parcel mode,
+   * jadi RPC tidak perlu tahu alamat penerima terpisah.
+   */
+  recipientName: z.string().trim().max(120).nullable().optional(),
+  recipientPhone: z.string().trim().max(30).nullable().optional(),
+  giftCardTo: z.string().trim().max(120).nullable().optional(),
+  giftCardFrom: z.string().trim().max(120).nullable().optional(),
+  giftCardMessage: z.string().trim().max(500).nullable().optional(),
 });
 
 export type PlaceOrderInput = z.infer<typeof Input>;
@@ -81,6 +92,14 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
 
   const phone = parsePhoneNumberFromString(input.phone, "ID");
   if (!phone || !phone.isValid()) return { ok: false, error: "Nomor WhatsApp tidak valid. Contoh: 0812 3456 7890" };
+
+  // Penerima phone optional; validate ke E.164 kalau diisi (RPC re-check juga).
+  let recipientPhoneE164: string | null = null;
+  if (input.recipientPhone && input.recipientPhone.length > 0) {
+    const rp = parsePhoneNumberFromString(input.recipientPhone, "ID");
+    if (!rp || !rp.isValid()) return { ok: false, error: "Nomor WhatsApp penerima tidak valid." };
+    recipientPhoneE164 = rp.number;
+  }
 
   if (!webSecret()) {
     console.error("[order] WEB_ORDER_SECRET is not set");
@@ -139,6 +158,12 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
       p_shipping_province: input.shippingProvince ?? null,
       p_shipping_lat: input.shippingLat ?? null,
       p_shipping_lng: input.shippingLng ?? null,
+      // healthila-crm 0193: pengirim vs penerima + kartu ucapan (parcel/hampers).
+      p_recipient_name: input.recipientName?.trim() || null,
+      p_recipient_phone: recipientPhoneE164,
+      p_gift_card_to: input.giftCardTo?.trim() || null,
+      p_gift_card_from: input.giftCardFrom?.trim() || null,
+      p_gift_card_message: input.giftCardMessage?.trim() || null,
     });
     // The staff-group "PESANAN WEBSITE BARU" message is sent by the CRM only
     // (pg_cron web-notify-sweep, stamps orders.web_notified_at). Sending it here
@@ -305,4 +330,14 @@ export async function confirmOnlyNames(productIds: string[]): Promise<string[]> 
 export async function hasNatalParcel(productIds: string[]): Promise<boolean> {
   const ids = new Set(productIds);
   return ids.size > 0 && (await getProducts()).some((p) => ids.has(p.id) && isNatalCategory(p.category));
+}
+
+/**
+ * Whether the cart has any parcel/hampers product (section === "parcel").
+ * Checkout tacks on pengirim/penerima/kartu-ucapan fields when true so the CRM
+ * sees driver address ≠ pemesan identity instead of one conflated name.
+ */
+export async function hasParcelProduct(productIds: string[]): Promise<boolean> {
+  const ids = new Set(productIds);
+  return ids.size > 0 && (await getProducts()).some((p) => ids.has(p.id) && p.section === "parcel");
 }
