@@ -22,7 +22,7 @@ import {
   type InstantApp,
 } from "@/lib/delivery";
 import { FREE_SHIPPING, waLink } from "@/lib/site";
-import { applyRedeemToWebOrder, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, placeOrder } from "./actions";
+import { applyRedeemToWebOrder, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, hasParcelInCart, placeOrder } from "./actions";
 import { CartRedeemBanner } from "./CartRedeemBanner";
 import { NATAL_FREE_DELIVERY, natalShippingDiscount } from "@/lib/natal";
 import { type OngkirState, useOngkir } from "./useOngkir";
@@ -40,6 +40,14 @@ type Form = {
   date: string;
   notes: string;
   slot: number | null;
+  /** Checkout parcel: penerima berbeda dari pemesan. Default false — pemesan =
+   *  penerima. True = tampilkan + kirim recipient fields ke web_place_order. */
+  giftMode: boolean;
+  recipientName: string;
+  recipientPhone: string;
+  giftCardTo: string;
+  giftCardFrom: string;
+  giftCardMessage: string;
   /**
    * Shipping mode:
    * - "kurir": Kurir Healthila (Malang + sekitarnya), zona tarif via CRM
@@ -68,7 +76,12 @@ const BUYER_KEY = "healthila_buyer";
 
 export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: DeliverySlot[]; bundleRules?: Record<string, BundleRule>; recs?: Product[] }) {
   const items = useCart();
-  const [form, setForm] = useState<Form>({ name: "", phone: "", address: "", date: "", notes: "", slot: null, ship: "kurir", app: null, instantRate: null });
+  const [form, setForm] = useState<Form>({
+    name: "", phone: "", address: "", date: "", notes: "", slot: null,
+    ship: "kurir", app: null, instantRate: null,
+    giftMode: false, recipientName: "", recipientPhone: "",
+    giftCardTo: "", giftCardFrom: "", giftCardMessage: "",
+  });
   const [dateError, setDateError] = useState<string | null>(null);
   // Show the delivery date instead of leaving it blank (blank used to mean
   // "tomorrow" even when today's kloter was still open). Browser-only: the page is cached.
@@ -98,15 +111,26 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   // Semangka/melon in the cart: weight per fruit varies, admin confirms first.
   const [confirmOnly, setConfirmOnly] = useState<string[]>([]);
   const [natal, setNatal] = useState(false);
+  // Cart berisi parcel/hampers? → ekspos panel pengirim/penerima + kartu ucapan
+  // (section=='parcel' di CRM; selain Natal — menangkap semua hampers/parcel).
+  const [cartHasParcel, setCartHasParcel] = useState(false);
   const productIds = items.filter((i) => !i.bundleId).map((i) => i.productId).sort().join(",");
   useEffect(() => {
     let live = true;
-    void confirmOnlyNames(productIds ? productIds.split(",") : []).then((n) => live && setConfirmOnly(n)).catch(() => {});
-    void hasNatalParcel(productIds ? productIds.split(",") : []).then((n) => live && setNatal(n)).catch(() => {});
+    const ids = productIds ? productIds.split(",") : [];
+    void confirmOnlyNames(ids).then((n) => live && setConfirmOnly(n)).catch(() => {});
+    void hasNatalParcel(ids).then((n) => live && setNatal(n)).catch(() => {});
+    void hasParcelInCart(ids).then((n) => live && setCartHasParcel(n)).catch(() => {});
     return () => {
       live = false;
     };
   }, [productIds]);
+  // Begitu cart jadi parcel, auto-aktifkan mode gift supaya form langsung
+  // minta data penerima (parity dengan konsultasi parcel). User bisa matikan
+  // manual kalau parcel dibeli untuk diri sendiri.
+  useEffect(() => {
+    if (cartHasParcel) setForm((f) => (f.giftMode ? f : { ...f, giftMode: true }));
+  }, [cartHasParcel]);
   // QRIS needs a known ongkir; otherwise admin confirms the total on WhatsApp.
   const instant = form.ship === "instan";
   const jatim = form.ship === "jatim";
@@ -182,6 +206,16 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
       setError("Mohon isi nama, nomor WhatsApp, dan alamat pengiriman.");
       return;
     }
+    if (form.giftMode) {
+      if (!form.recipientName.trim()) {
+        setError("Isi nama penerima parcel.");
+        return;
+      }
+      if (!form.recipientPhone.trim()) {
+        setError("Isi nomor WhatsApp penerima parcel (supaya kurir bisa hubungi).");
+        return;
+      }
+    }
     if (instant && !form.app && !form.instantRate) {
       setError("Pilih kurir ojol di atas sebelum lanjut checkout.");
       return;
@@ -207,6 +241,14 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         name: form.name,
         phone: form.phone,
         address: form.address,
+        // Pengirim/penerima: mode gift aktif → kirim recipient terpisah.
+        // Admin/CRM (migration 0193) override orders.recipient_name/phone +
+        // stamp gift_card_to/from/message.
+        recipientName: form.giftMode ? form.recipientName.trim() || null : null,
+        recipientPhone: form.giftMode ? form.recipientPhone.trim() || null : null,
+        giftCardTo: form.giftMode ? form.giftCardTo.trim() || form.recipientName.trim() || null : null,
+        giftCardFrom: form.giftMode ? form.giftCardFrom.trim() || form.name.trim() || null : null,
+        giftCardMessage: form.giftMode ? form.giftCardMessage.trim() || null : null,
         // Empty date = as soon as possible: today while a run is open, else the next delivery day (never Sunday).
         date: form.date || (instant || jatim ? instantDate() : earliestDeliveryDate(slots)),
         slot: instant || jatim ? null : form.slot,
@@ -421,10 +463,84 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                   </span>
                 </Field>
               )}
-              <Field label="Nama penerima *">
+              <Field label={form.giftMode ? "Nama pemesan *" : "Nama penerima *"} hint={form.giftMode ? "Kami catat sebagai pemesan parcel." : undefined}>
                 <input value={form.name} onChange={set("name")} autoComplete="name" className={input} />
               </Field>
             </div>
+            {/* Toggle "kirim ke orang lain (parcel/hampers)". Auto-aktif kalau
+                cart berisi parcel, tetap bisa di-matikan kalau parcel-nya
+                dibeli untuk diri sendiri. */}
+            <label className="mt-4 inline-flex cursor-pointer items-start gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={form.giftMode}
+                onChange={(e) => setForm((f) => ({ ...f, giftMode: e.target.checked }))}
+                className="mt-0.5 h-4 w-4 rounded border-leaf-300 text-leaf-700 focus:ring-leaf-500"
+              />
+              <span>
+                <span className="font-medium">Parcel/hampers untuk orang lain</span>
+                <span className="mt-0.5 block text-xs text-muted">Pisahkan data pemesan & penerima + tulis kartu ucapan.</span>
+              </span>
+            </label>
+            {form.giftMode && (
+              <div className="mt-3 rounded-2xl bg-cream/60 p-4 ring-1 ring-leaf-100">
+                <p className="text-sm font-semibold text-ink">Data penerima parcel</p>
+                <p className="mt-0.5 text-xs text-muted">Kurir akan menghubungi nomor penerima saat tiba di lokasi.</p>
+                <div className="grid grid-cols-1 gap-x-5 md:grid-cols-2">
+                  <Field label="Nama penerima *">
+                    <input
+                      value={form.recipientName}
+                      onChange={(e) => setForm((f) => ({ ...f, recipientName: e.target.value }))}
+                      autoComplete="off"
+                      placeholder="Ibu Sari / Ce Ellen & Family"
+                      className={input}
+                    />
+                  </Field>
+                  <Field label="No. WhatsApp penerima *" hint="Kurir hubungi langsung saat sampai.">
+                    <input
+                      value={form.recipientPhone}
+                      onChange={(e) => setForm((f) => ({ ...f, recipientPhone: e.target.value }))}
+                      inputMode="tel"
+                      autoComplete="off"
+                      placeholder="0812 3456 7890"
+                      className={input}
+                    />
+                  </Field>
+                </div>
+                <div className="mt-2 rounded-xl bg-white p-3 ring-1 ring-leaf-100">
+                  <p className="text-sm font-semibold text-ink">Kartu ucapan</p>
+                  <p className="mt-0.5 text-xs text-muted">Opsional — tim admin print & selipkan di parcel.</p>
+                  <div className="grid grid-cols-1 gap-x-5 md:grid-cols-2">
+                    <Field label="Untuk">
+                      <input
+                        value={form.giftCardTo}
+                        onChange={(e) => setForm((f) => ({ ...f, giftCardTo: e.target.value }))}
+                        placeholder={form.recipientName || "Ce Ellen & Family"}
+                        className={input}
+                      />
+                    </Field>
+                    <Field label="Dari">
+                      <input
+                        value={form.giftCardFrom}
+                        onChange={(e) => setForm((f) => ({ ...f, giftCardFrom: e.target.value }))}
+                        placeholder={form.name || "Ivang & Steven"}
+                        className={input}
+                      />
+                    </Field>
+                  </div>
+                  <Field label="Pesan">
+                    <textarea
+                      value={form.giftCardMessage}
+                      onChange={(e) => setForm((f) => ({ ...f, giftCardMessage: e.target.value.slice(0, 500) }))}
+                      rows={3}
+                      placeholder="Selamat Natal & Tahun Baru, sehat selalu 🙏"
+                      className={input}
+                    />
+                    <span className="mt-1 block text-xs text-muted">{form.giftCardMessage.length}/500</span>
+                  </Field>
+                </div>
+              </div>
+            )}
             {profile && profile.addresses.length > 1 && (
               <div className="mt-4">
                 <p className="text-sm font-medium text-ink">Alamat tersimpan</p>

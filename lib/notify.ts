@@ -61,7 +61,18 @@ export async function notifyNewWebOrder(o: PlacedOrder, prefix = "") {
     return { ok: false as const, detail: "SORTIR_GROUP_ID not set" };
   }
   const res = await sendToStaffGroup(prefix + formatMessage(o));
-  if (!res.ok) console.error("[notify] new order", o.code, res.detail);
+  if (!res.ok) {
+    console.error("[notify] new order", o.code, res.detail);
+    // pg_cron sweep di CRM akan retry tiap 2 menit — jangan mark notified_at.
+    return res;
+  }
+  // Stamp orders.web_notified_at via secret-gated RPC supaya sweep cron skip.
+  try {
+    const { webRpc } = await import("./web-rpc");
+    await webRpc("web_mark_order_notified", { p_code: o.code });
+  } catch (e) {
+    console.error("[notify] mark notified failed", o.code, e instanceof Error ? e.message : e);
+  }
   return res;
 }
 
