@@ -59,6 +59,13 @@ const Input = z.object({
   shippingProvince: z.string().max(120).nullable().optional(),
   shippingLat: z.number().nullable().optional(),
   shippingLng: z.number().nullable().optional(),
+  // Parcel/hampers: pengirim (p_name/p_phone) berbeda dengan penerima.
+  // Field opsional, dilempar ke RPC web_place_order (healthila-crm 0193).
+  recipientName: z.string().trim().max(120).nullable().optional(),
+  recipientPhone: z.string().trim().max(32).nullable().optional(),
+  giftCardTo: z.string().trim().max(120).nullable().optional(),
+  giftCardFrom: z.string().trim().max(120).nullable().optional(),
+  giftCardMessage: z.string().trim().max(500).nullable().optional(),
 });
 
 export type PlaceOrderInput = z.infer<typeof Input>;
@@ -139,6 +146,18 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
       p_shipping_province: input.shippingProvince ?? null,
       p_shipping_lat: input.shippingLat ?? null,
       p_shipping_lng: input.shippingLng ?? null,
+      // healthila-crm 0193: pengirim vs penerima + kartu ucapan untuk parcel.
+      // Penerima phone di-normalisasi ke E.164 di sini (RPC tolak format lain).
+      p_recipient_name: input.recipientName?.trim() || null,
+      p_recipient_phone: (() => {
+        const raw = input.recipientPhone?.trim();
+        if (!raw) return null;
+        const p = parsePhoneNumberFromString(raw, "ID");
+        return p && p.isValid() ? p.number : raw;
+      })(),
+      p_gift_card_to: input.giftCardTo?.trim() || null,
+      p_gift_card_from: input.giftCardFrom?.trim() || null,
+      p_gift_card_message: input.giftCardMessage?.trim() || null,
     });
     // The staff-group "PESANAN WEBSITE BARU" message is sent by the CRM only
     // (pg_cron web-notify-sweep, stamps orders.web_notified_at). Sending it here
@@ -305,4 +324,11 @@ export async function confirmOnlyNames(productIds: string[]): Promise<string[]> 
 export async function hasNatalParcel(productIds: string[]): Promise<boolean> {
   const ids = new Set(productIds);
   return ids.size > 0 && (await getProducts()).some((p) => ids.has(p.id) && isNatalCategory(p.category));
+}
+
+/** Whether the cart has ANY parcel/hampers product (section = 'parcel' di CRM).
+ *  Dipakai untuk mendeteksi perlu-nya form pengirim/penerima + kartu ucapan. */
+export async function hasParcelInCart(productIds: string[]): Promise<boolean> {
+  const ids = new Set(productIds);
+  return ids.size > 0 && (await getProducts()).some((p) => ids.has(p.id) && p.section === "parcel");
 }
