@@ -14,7 +14,7 @@ import { HomeFaq } from "@/components/HomeFaq";
 import { getArticles } from "@/lib/articles";
 import { getBundles } from "@/lib/bundles";
 import { getProducts, getUpcomingFlash, promoRunning, type Product } from "@/lib/catalog";
-import { getHeroSlideKeys } from "@/lib/hero-slides";
+import { getHeroSlides, type HeroSlideRow } from "@/lib/hero-slides";
 import { waLink, type SectionKey } from "@/lib/site";
 import { Citrus, CupSoda, ShoppingBasket } from "lucide-react";
 import { DynIcon } from "@/lib/icons";
@@ -26,7 +26,7 @@ export const revalidate = 3600;
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
-  const [all, articles, bundles, slideKeys] = await Promise.all([getProducts(), getArticles(), getBundles(), getHeroSlideKeys()]);
+  const [all, articles, bundles, slideRows] = await Promise.all([getProducts(), getArticles(), getBundles(), getHeroSlides()]);
   // Showcase only what can be ordered today; sold-out items still appear in the catalog.
   const available = all.filter((p) => p.in_stock);
   const promos = available.filter((p) => p.promo_price != null || p.packagings.some((k) => k.promo_price != null));
@@ -93,7 +93,7 @@ export default async function Home() {
           fallback={[hotProducts.length && "Produk HOT", bundles.length && "Bundling hemat"].filter(Boolean).join(" & ")}
         />
       )}
-      <HeroCarousel slides={heroSlides(available, slideKeys)} />
+      <HeroCarousel slides={heroSlides(available, slideRows)} />
 
       {/* Category banners */}
       <section className="mx-auto max-w-7xl px-4 py-16">
@@ -180,7 +180,7 @@ function pick(base: Product[], priority: Product[], n: number) {
 }
 
 /** Hero slides, each with its own photos; Healthila OS › Carousel Beranda picks which show and their order. */
-function heroSlides(available: Product[], keys: string[]): HeroSlide[] {
+function heroSlides(available: Product[], rows: HeroSlideRow[]): HeroSlide[] {
   const photos = (keys: SectionKey[]): HeroPhoto[] =>
     available
       .filter((p) => keys.includes(p.section) && p.photo_url)
@@ -244,8 +244,46 @@ function heroSlides(available: Product[], keys: string[]): HeroSlide[] {
       photos: photos(["jus", "dessert"]),
     },
   ];
-  const shown = keys.flatMap((k) => slides.filter((sl) => sl.key === k && sl.photos.length >= 2));
+  const shown = rows.flatMap((row) => {
+    const sl = applyContent(slides, row);
+    return sl && sl.photos.length >= 2 ? [sl] : [];
+  });
   // Never an empty cover, even if the visible slides have no photos.
   return shown.length ? shown : slides.filter((sl) => sl.key === "parcel");
 }
 
+const safeHref = (h: string | null | undefined) => (h && /^(\/|https:\/\/)/.test(h) ? h : null);
+
+/**
+ * A built-in slide with the CRM's copy laid over it, or a CRM-made slide in a
+ * built-in slide's colours. Own photos (2+) replace the product photos.
+ */
+function applyContent(slides: HeroSlide[], row: HeroSlideRow): HeroSlide | null {
+  const base = slides.find((sl) => sl.key === (row.theme ?? row.key));
+  if (!base) return null;
+  const custom = !!row.theme;
+  if (custom && !row.heading) return null;
+  const ctaHref = safeHref(row.cta_href) ?? (custom ? "/katalog" : base.cta.href);
+  const ctaLabel = row.cta_label || (custom ? "Lihat Produk" : base.cta.label);
+  const secHref = safeHref(row.secondary_href);
+  const secondary = row.secondary_label && secHref
+    ? { href: secHref, label: row.secondary_label }
+    : custom ? undefined : base.secondary;
+  const own = (row.image_urls ?? []).filter((u) => /^https:\/\//.test(u));
+  const photos: HeroPhoto[] = own.length >= 2
+    ? own.slice(0, 4).map((u, i) => ({ id: `${row.key}-${i}`, slug: "", name: row.heading || base.heading, photo: u, href: ctaHref }))
+    : base.photos;
+  return {
+    ...base,
+    key: row.key,
+    badge: row.badge || base.badge,
+    heading: row.heading || base.heading,
+    text: row.body || (custom ? "" : base.text),
+    cta: { ...base.cta, href: ctaHref, label: ctaLabel },
+    secondary,
+    whatsapp: row.wa_text ? waLink(row.wa_text) : base.whatsapp,
+    photos,
+    // The Natal cut-out and its card belong to the built-in Natal slide only.
+    model: custom || own.length >= 2 ? undefined : base.model,
+  };
+}
