@@ -332,3 +332,34 @@ export async function hasParcelInCart(productIds: string[]): Promise<boolean> {
   const ids = new Set(productIds);
   return ids.size > 0 && (await getProducts()).some((p) => ids.has(p.id) && p.section === "parcel");
 }
+
+/** Produk di keranjang yang kuota PO-nya penuh untuk tanggal kirim ini
+ *  (healthila-crm 0200). Pesanan untuk produk itu masuk waiting list di CRM,
+ *  jadi pembeli diberi tahu sebelum memesan. Gagal / RPC belum ada → [] (checkout
+ *  berjalan seperti biasa). */
+export type PreorderQuotaHit = { productId: string; productName: string; remaining: number; requested: number; full: boolean };
+export async function checkPreorderQuota(
+  date: string,
+  lines: { productId: string; quantity: number; bundleId: string | null }[],
+): Promise<PreorderQuotaHit[]> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || lines.length === 0) return [];
+  try {
+    const rows = await webRpc<
+      { product_id: string; product_name: string; remaining: number; requested: number; full: boolean }[]
+    >("web_preorder_check", {
+      p_delivery_date: date,
+      p_lines: lines.slice(0, 100).map((l) =>
+        l.bundleId ? { bundle_id: l.bundleId, quantity: l.quantity } : { product_id: l.productId, quantity: l.quantity },
+      ),
+    });
+    return (rows ?? []).map((r) => ({
+      productId: r.product_id,
+      productName: r.product_name,
+      remaining: Number(r.remaining),
+      requested: Number(r.requested),
+      full: !!r.full,
+    }));
+  } catch {
+    return [];
+  }
+}

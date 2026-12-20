@@ -22,7 +22,7 @@ import {
   type InstantApp,
 } from "@/lib/delivery";
 import { FREE_SHIPPING, waLink } from "@/lib/site";
-import { applyRedeemToWebOrder, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, hasParcelInCart, placeOrder } from "./actions";
+import { applyRedeemToWebOrder, checkPreorderQuota, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, hasParcelInCart, placeOrder, type PreorderQuotaHit } from "./actions";
 import { CartRedeemBanner } from "./CartRedeemBanner";
 import { NATAL_FREE_DELIVERY, natalShippingDiscount } from "@/lib/natal";
 import { type OngkirState, useOngkir } from "./useOngkir";
@@ -64,7 +64,7 @@ const JATIM_FLAT_FEE = 20000;
 const JATIM_MAX_WEIGHT_G = 10000;
 const JATIM_PROVINCE_KEYWORDS = /jawa timur|east java/i;
 const MALANG_CITY_KEYWORDS = /^(kota\s+)?malang(\s+city)?$|^malang\s+kabupaten$|^kabupaten\s+malang$/i;
-type Done = { code: string; customerStatus: "new" | "existing" | null; wa: string; freeShippingMax: number | null };
+type Done = { code: string; customerStatus: "new" | "existing" | null; wa: string; freeShippingMax: number | null; waitlisted: string[] };
 type Profile = NonNullable<Awaited<ReturnType<typeof getCheckoutProfile>>>;
 export type BundleRule = {
   max_qty_per_customer: number | null;
@@ -131,6 +131,34 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   useEffect(() => {
     if (cartHasParcel) setForm((f) => (f.giftMode ? f : { ...f, giftMode: true }));
   }, [cartHasParcel]);
+  // Kuota PO (healthila-crm 0199/0200): produk yang kuotanya penuh untuk tanggal
+  // kirim ini → pesanan masuk waiting list. Pembeli diberi tahu sebelum memesan
+  // dan tidak bayar dulu (tanpa QRIS) sampai admin konfirmasi ada slot.
+  const quotaKey = items
+    .filter((i) => !i.isRedeem)
+    .map((i) => `${i.bundleId ?? i.productId}:${i.basePerUnit ? Math.round(i.qty * i.basePerUnit * 1000) / 1000 : i.qty}:${i.bundleId ? "b" : "p"}`)
+    .sort()
+    .join(",");
+  const [quotaHits, setQuotaHits] = useState<PreorderQuotaHit[]>([]);
+  const [waitlistAck, setWaitlistAck] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const lines = quotaKey
+      ? quotaKey.split(",").map((k) => {
+          const [id, qty, kind] = k.split(":");
+          return { productId: id, quantity: Number(qty), bundleId: kind === "b" ? id : null };
+        })
+      : [];
+    const date = form.date || earliestDeliveryDate(slots);
+    void checkPreorderQuota(date, lines)
+      .then((r) => live && setQuotaHits(r))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [quotaKey, form.date, slots]);
+  const waitlisted = quotaHits.filter((h) => h.full);
+  const waitlistNames = Array.from(new Set(waitlisted.map((h) => h.productName)));
   // QRIS needs a known ongkir; otherwise admin confirms the total on WhatsApp.
   const instant = form.ship === "instan";
   const jatim = form.ship === "jatim";
@@ -149,6 +177,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   const payQris =
     effectivePayChoice === "qris" &&
     confirmOnly.length === 0 &&
+    waitlisted.length === 0 &&
     ((!instant && !jatim && ongkir.fee != null && !ongkir.loading) ||
       (instant && form.instantRate != null) ||
       jatim);
@@ -224,6 +253,14 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
       setError("Opsi flat Jatim tidak berlaku untuk alamat ini (harus di luar Malang, maks 10 kg).");
       return;
     }
+    if (waitlisted.length > 0 && jatim) {
+      setError("Kuota PO untuk tanggal ini sudah penuh, jadi pesanan masuk waiting list tanpa bayar dulu. Pilih Kurir Healthila, atau hubungi admin via WhatsApp.");
+      return;
+    }
+    if (waitlisted.length > 0 && !waitlistAck) {
+      setError("Centang dulu bahwa Kakak mengerti pesanan ini masuk waiting list.");
+      return;
+    }
     setError(null);
     const firstAttempt = orderKey.current == null;
     orderKey.current ??= crypto.randomUUID();
@@ -255,7 +292,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         instant: instant ? form.instantRate?.label ?? form.app : null,
         payment: payQris ? "qris" : null,
         voucher: appliedVoucher?.code ?? null,
-        notes: orderNotes(snapshot, form.notes, instant ? form.instantRate : null, jatim),
+        notes: orderNotes(snapshot, form.notes, instant ? form.instantRate : null, jatim, waitlistNames),
         key: orderKey.current!,
         deliveryMode,
         instantShippingFee: instant ? form.instantRate?.price ?? null : null,
@@ -314,6 +351,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         code: res.code,
         customerStatus: res.customerStatus,
         freeShippingMax: res.freeShippingMax,
+        waitlisted: waitlistNames,
         wa: waLink(buildMessage(snapshot, cartTotal(snapshot), form, res.code, res.freeShippingMax)),
       });
       clearCart();
@@ -633,6 +671,27 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
             />
             {(() => {
               // QRIS available kalau fee pasti. Kalau belum pasti → fallback info box.
+              if (waitlisted.length > 0) {
+                return (
+                  <div className="mt-4 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50" role="status">
+                    <p className="font-semibold">Kuota PO sudah penuh, pesanan masuk waiting list</p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      Kuota {waitlistNames.join(", ")} untuk tanggal kirim ini sudah habis dipesan. Kalau Kakak tetap memesan, pesanan
+                      masuk waiting list dan <b>belum perlu dibayar</b>. Admin akan menghubungi via WhatsApp kalau ada slot (misalnya ada
+                      yang batal atau stok ditambah). Kalau tidak ada slot, pesanan tidak diproses.
+                    </p>
+                    <label className="mt-2 flex items-start gap-2 text-xs font-medium text-ink">
+                      <input
+                        type="checkbox"
+                        checked={waitlistAck}
+                        onChange={(e) => setWaitlistAck(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-leaf-700"
+                      />
+                      Saya mengerti pesanan ini masuk waiting list dan belum tentu kebagian.
+                    </label>
+                  </div>
+                );
+              }
               const canPayNow =
                 confirmOnly.length === 0 &&
                 ((instant && form.instantRate != null) ||
@@ -1064,6 +1123,12 @@ function OrderPlaced({ done }: { done: Done }) {
         {done.customerStatus === "existing" ? "Terima kasih sudah belanja lagi! " : "Terima kasih! "}
         Satu langkah lagi: kirim pesanan ini ke WhatsApp admin supaya ongkir & pembayaran bisa dikonfirmasi.
       </p>
+      {done.waitlisted.length > 0 ? (
+        <p className="mt-4 rounded-2xl bg-sun-300/25 px-4 py-2.5 text-left text-sm text-ink ring-1 ring-sun-400/50">
+          <b>Pesanan ini masuk waiting list.</b> Kuota {done.waitlisted.join(", ")} untuk tanggal kirim ini sudah penuh. Kakak belum
+          perlu bayar. Admin akan mengabari via WhatsApp kalau ada slot.
+        </p>
+      ) : null}
       {done.freeShippingMax ? (
         <p className="mt-4 rounded-2xl bg-lime-100 px-4 py-2.5 text-sm font-semibold text-leaf-900">
           <Truck className="mr-1.5 inline h-4 w-4 align-[-3px]" />
@@ -1356,8 +1421,9 @@ function buildMessage(items: CartItem[], total: number, f: Form, code: string | 
 }
 
 /** Order-level note for the CRM: buyer note plus per-item requests plus instant quote snapshot plus jatim flat marker. */
-function orderNotes(items: CartItem[], buyerNote: string, instantRate?: InstantRateOption | null, jatim = false) {
+function orderNotes(items: CartItem[], buyerNote: string, instantRate?: InstantRateOption | null, jatim = false, waitlist: string[] = []) {
   const parts = [
+    waitlist.length ? `WAITING LIST (kuota PO penuh): ${waitlist.join(", ")}. Pembeli sudah diberi tahu, belum bayar.` : null,
     buyerNote.trim(),
     instantRate
       ? `INSTAN (Biteship quote): ${instantRate.label} · ${rupiah(instantRate.price)}${instantRate.duration ? ` (${instantRate.duration})` : ""}`
