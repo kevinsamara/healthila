@@ -6,7 +6,8 @@ import { Snowflake } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { WhatsAppIcon } from "./WhatsAppFab";
 
-export type HeroPhoto = { id: string; slug: string; name: string; photo: string };
+/** `href` overrides the product link (own slide photos from the CRM). */
+export type HeroPhoto = { id: string; slug: string; name: string; photo: string; href?: string };
 export type HeroSlide = {
   key: string;
   /** Background classes for the whole block. */
@@ -129,7 +130,7 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
                     {photos.map((p, i) => (
                       <Link
                         key={p.id}
-                        href={`/produk/${p.slug}`}
+                        href={p.href ?? `/produk/${p.slug}`}
                         className={`group relative aspect-square overflow-hidden rounded-3xl bg-white/10 shadow-xl shadow-black/20 ${
                           i % 2 ? "translate-y-8" : ""
                         }`}
@@ -192,7 +193,7 @@ function ModelScene({ model, photos, priority }: { model: NonNullable<HeroSlide[
       {photos.map((p, i) => (
         <Link
           key={p.id}
-          href={`/produk/${p.slug}`}
+          href={p.href ?? `/produk/${p.slug}`}
           className={`group absolute z-0 aspect-square overflow-hidden rounded-3xl bg-white/10 shadow-xl ring-4 shadow-black/25 ring-white/90 ${spots[i]}`}
         >
           <Image src={p.photo} alt={p.name} fill sizes="160px" className="object-cover transition duration-500 group-hover:scale-105" />
