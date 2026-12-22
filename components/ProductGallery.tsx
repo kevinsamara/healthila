@@ -8,7 +8,7 @@ import { selectVariant, useSelectedVariant } from "@/lib/variant-store";
 
 type Slide = { url: string; label: string | null; variantId: string | null };
 
-/** Product photo + one slide per variant photo; follows the selected variant. */
+/** Product photo + extra gallery photos + one slide per variant photo; follows the selected variant. */
 export function ProductGallery({ product }: { product: Product }) {
   const slides: Slide[] = [];
   const seen = new Set<string>();
@@ -18,6 +18,7 @@ export function ProductGallery({ product }: { product: Product }) {
     slides.push({ url, label, variantId });
   };
   push(product.photo_url, null, null);
+  for (const url of product.photos ?? []) push(url, null, null);
   for (const k of product.packagings) push(k.photo_url, k.name, k.id);
 
   const defaultVariant = product.packagings[0]?.id ?? null;

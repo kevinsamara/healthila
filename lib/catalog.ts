@@ -32,6 +32,8 @@ export type Product = {
   name: string;
   description: string | null;
   photo_url: string | null;
+  /** Foto tambahan dari CRM (healthila-crm 0213, view web_product_photos), urut; tampil di galeri setelah photo_url. */
+  photos: string[];
   section: SectionKey;
   product_group: string | null;
   category: string | null;
@@ -79,6 +81,7 @@ function normalize(row: Record<string, unknown>): Product {
     // "Best Seller" / "Favorit" come only from sales (sales_badge); manual copies are ignored.
     badges: ((row.badges as string[] | null) ?? []).filter((b) => !/best\s*-?\s*seller|favou?rit/i.test(b)),
     occasions: (row.occasions as string[] | null) ?? [],
+    photos: [],
     from_price: null,
     sales_badge: null,
     is_hot: !!row.is_hot,
@@ -169,11 +172,19 @@ function toPack(p: Product, grams: number | null): Product {
 export const getProducts = unstable_cache(loadProducts, ["web-products"], { revalidate: 300, tags: ["catalog"] });
 
 async function loadProducts(): Promise<Product[]> {
-  const [{ data, error }, containers, salesBadges] = await Promise.all([
+  const [{ data, error }, containers, salesBadges, extraPhotos] = await Promise.all([
     db().from("web_products").select("*").order("sort_order", { ascending: true }).order("name", { ascending: true }),
     db().from("web_parcel_containers_public").select("key, start_price"),
     db().from("web_product_badges").select("product_id, badge"),
+    // Galeri foto tambahan; kalau view belum ada, produk tetap tampil dengan satu foto.
+    db().from("web_product_photos").select("product_id, image_url, sort_order").order("sort_order", { ascending: true }),
   ]);
+  const photosOf = new Map<string, string[]>();
+  for (const r of (extraPhotos.data ?? []) as { product_id: string; image_url: string }[]) {
+    const list = photosOf.get(r.product_id) ?? [];
+    list.push(r.image_url);
+    photosOf.set(r.product_id, list);
+  }
   const badgeOf = new Map(
     ((salesBadges.data ?? []) as { product_id: string; badge: Product["sales_badge"] }[]).map((b) => [b.product_id, b.badge]),
   );
@@ -189,7 +200,10 @@ async function loadProducts(): Promise<Product[]> {
   // dropped during normalize().
   const rows = (data ?? []) as Array<Record<string, unknown>>;
   const products = rows.map(normalize);
-  for (const p of products) p.sales_badge = badgeOf.get(p.id) ?? null;
+  for (const p of products) {
+    p.sales_badge = badgeOf.get(p.id) ?? null;
+    p.photos = photosOf.get(p.id) ?? [];
+  }
   for (let i = 0; i < products.length; i++) {
     const p = products[i]!;
     if (p.section !== "parcel") continue;
