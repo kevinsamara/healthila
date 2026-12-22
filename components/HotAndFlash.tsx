@@ -8,6 +8,8 @@ import { useEffect, useState } from "react";
 import { Clock, Flame, Lock, Package, Zap } from "lucide-react";
 import type { Bundle } from "@/lib/bundles";
 import type { Product } from "@/lib/catalog";
+import { flashSoon } from "@/lib/flash";
+import { FlashSoonTag } from "./FlashSoon";
 import { BundleVisual } from "./BundleVisual";
 import { SalesBadge } from "./SalesBadge";
 import { rupiah } from "@/lib/format";
@@ -258,6 +260,7 @@ function HotColumn({ products }: { products: Product[] }) {
 function HotCard({ p }: { p: Product }) {
   // Products sold only in packagings (variants) have no base price: show the cheapest option.
   const { price, was } = displayPrice(p);
+  const soon = flashSoon(p);
   return (
     <Link
       href={`/produk/${p.slug}`}
@@ -273,9 +276,13 @@ function HotCard({ p }: { p: Product }) {
         <span className="absolute left-0 top-0 flex items-center gap-0.5 bg-plum-700 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
           <Flame className="h-2.5 w-2.5" /> HOT
         </span>
-        <span className="absolute bottom-1 left-1">
-          <SalesBadge badge={p.sales_badge} size="xs" />
-        </span>
+        {soon ? (
+          <FlashSoonTag startsAt={soon.starts_at} compact />
+        ) : (
+          <span className="absolute bottom-1 left-1">
+            <SalesBadge badge={p.sales_badge} size="xs" />
+          </span>
+        )}
       </div>
       {/* Dimensi sama persis dengan FlashCard. */}
       <div className="flex flex-col gap-1 overflow-hidden p-2">

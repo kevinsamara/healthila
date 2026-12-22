@@ -1,9 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Product } from "@/lib/catalog";
+import { flashSoon } from "@/lib/flash";
 import { FruitGlyph } from "@/lib/icons";
 import { rupiah } from "@/lib/format";
 import { cardUnit, displayPrice } from "@/lib/price";
+import { FlashSoonTag } from "./FlashSoon";
 import { QuickAdd } from "./QuickAdd";
 import { SalesBadge } from "./SalesBadge";
 
@@ -12,11 +14,13 @@ export function ProductCard({ product }: { product: Product }) {
   const fromLabel = product.packagings.length > 1 ? "mulai " : "";
   const blurb = shortBlurb(product.description);
   const unit = cardUnit(product);
+  const soon = product.in_stock ? flashSoon(product) : null;
 
   return (
     <div className="group flex h-full flex-col overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-black/5 transition hover:-translate-y-1 hover:shadow-xl hover:shadow-leaf-900/10">
       <Link href={`/produk/${product.slug}`} className="relative block aspect-square bg-leaf-50">
         <ProductImage product={product} sizes="(min-width: 1280px) 22vw, (min-width: 640px) 30vw, 50vw" />
+        {soon && <FlashSoonTag startsAt={soon.starts_at} />}
         {!product.in_stock && (
           <span className="absolute inset-x-0 bottom-0 bg-ink/75 py-1.5 text-center text-xs font-bold tracking-wide text-white uppercase">
             Stok habis

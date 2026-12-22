@@ -64,7 +64,12 @@ export type Product = {
   promo_ends_at: string | null;
   /** Stok tersedia dalam base unit produk (kg, pcs). Null = tidak dilacak (parcel/juice/MTO). */
   stock_qty: number | null;
+  /** Flash sale berikutnya yang belum mulai (web_flash_upcoming), untuk tanda "Flash sale mulai …". */
+  flash_next: FlashNext | null;
 };
+
+/** Next flash-sale window of one product, priced as the site shows it (pack sizes scaled). */
+export type FlashNext = { starts_at: string; ends_at: string | null; price: number; promo_price: number };
 
 function db() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
@@ -87,6 +92,7 @@ function normalize(row: Record<string, unknown>): Product {
     is_hot: !!row.is_hot,
     promo_ends_at: (row.promo_ends_at as string | null) ?? null,
     stock_qty: row.stock_qty == null ? null : Number(row.stock_qty),
+    flash_next: null,
     in_stock: row.in_stock !== false,
     base_per_unit: null,
     base_unit: null,
@@ -172,12 +178,14 @@ function toPack(p: Product, grams: number | null): Product {
 export const getProducts = unstable_cache(loadProducts, ["web-products"], { revalidate: 300, tags: ["catalog"] });
 
 async function loadProducts(): Promise<Product[]> {
-  const [{ data, error }, containers, salesBadges, extraPhotos] = await Promise.all([
+  const [{ data, error }, containers, salesBadges, extraPhotos, upcomingRows] = await Promise.all([
     db().from("web_products").select("*").order("sort_order", { ascending: true }).order("name", { ascending: true }),
     db().from("web_parcel_containers_public").select("key, start_price"),
     db().from("web_product_badges").select("product_id, badge"),
     // Galeri foto tambahan; kalau view belum ada, produk tetap tampil dengan satu foto.
     db().from("web_product_photos").select("product_id, image_url, sort_order").order("sort_order", { ascending: true }),
+    // Flash sale mendatang per produk; kalau gagal, produk tampil tanpa tanda.
+    loadUpcomingRows(),
   ]);
   const photosOf = new Map<string, string[]>();
   for (const r of (extraPhotos.data ?? []) as { product_id: string; image_url: string }[]) {
@@ -203,6 +211,7 @@ async function loadProducts(): Promise<Product[]> {
   for (const p of products) {
     p.sales_badge = badgeOf.get(p.id) ?? null;
     p.photos = photosOf.get(p.id) ?? [];
+    p.flash_next = nextFlashOf(p, upcomingRows);
   }
   for (let i = 0; i < products.length; i++) {
     const p = products[i]!;
@@ -275,5 +284,27 @@ export async function getUpcomingFlash(products: Product[]): Promise<{ startsAt:
   return { startsAt, products: [...out.values()] };
 }
 
-/** A promo's end time is still ahead (the cached catalog can outlive a window by up to 5 min). */
-export const promoRunning = (endsAt: string | null): endsAt is string => !!endsAt && Date.parse(endsAt) > Date.now();
+/**
+ * The product's next flash-sale window that has not started: the earliest
+ * start, and at that start the option with the biggest saving. Prices follow
+ * getUpcomingFlash (promo ratio applied to the price shown on the site).
+ */
+function nextFlashOf(p: Product, rows: UpcomingRow[]): FlashNext | null {
+  let best: FlashNext | null = null;
+  for (const r of rows) {
+    if (r.product_id !== p.id || !(r.price > 0) || !(r.promo_price < r.price)) continue;
+    const base = r.packaging_id ? p.packagings.find((k) => k.id === r.packaging_id)?.price : p.price;
+    if (base == null) continue;
+    const promo = Math.round((base * r.promo_price) / r.price);
+    const cand: FlashNext = { starts_at: r.starts_at, ends_at: r.ends_at, price: base, promo_price: promo };
+    if (
+      !best ||
+      Date.parse(cand.starts_at) < Date.parse(best.starts_at) ||
+      (cand.starts_at === best.starts_at && cand.price - cand.promo_price > best.price - best.promo_price)
+    )
+      best = cand;
+  }
+  return best;
+}
+
+export { promoRunning } from "./flash";
