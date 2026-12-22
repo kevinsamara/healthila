@@ -22,13 +22,14 @@ import {
   type InstantApp,
 } from "@/lib/delivery";
 import { FREE_SHIPPING, waLink } from "@/lib/site";
-import { applyRedeemToWebOrder, checkPreorderQuota, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, hasParcelInCart, placeOrder, type PreorderQuotaHit } from "./actions";
+import { clearStoredReferral, readStoredReferral, storeReferral } from "@/lib/referral";
+import { applyRedeemToWebOrder, checkPreorderQuota, checkReferral, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, hasParcelInCart, placeOrder, type PreorderQuotaHit } from "./actions";
 import { CartRedeemBanner } from "./CartRedeemBanner";
 import { NATAL_FREE_DELIVERY, natalShippingDiscount } from "@/lib/natal";
 import { type OngkirState, useOngkir } from "./useOngkir";
 import { useInstantRates } from "./useInstantRates";
 import type { InstantRateOption } from "./actions";
-import { AlarmClock, Bike, Cake, CalendarX, Headphones, Leaf, Lock, ShieldCheck, Ticket, Trash2, Truck, Wallet } from "lucide-react";
+import { AlarmClock, Bike, Cake, CalendarX, Gift, Headphones, Leaf, Lock, ShieldCheck, Ticket, Trash2, Truck, Wallet } from "lucide-react";
 import type { Product } from "@/lib/catalog";
 import { QuickAdd } from "@/components/QuickAdd";
 import { displayPrice } from "@/lib/price";
@@ -64,7 +65,7 @@ const JATIM_FLAT_FEE = 20000;
 const JATIM_MAX_WEIGHT_G = 10000;
 const JATIM_PROVINCE_KEYWORDS = /jawa timur|east java/i;
 const MALANG_CITY_KEYWORDS = /^(kota\s+)?malang(\s+city)?$|^malang\s+kabupaten$|^kabupaten\s+malang$/i;
-type Done = { code: string; customerStatus: "new" | "existing" | null; wa: string; freeShippingMax: number | null; waitlisted: string[] };
+type Done = { code: string; customerStatus: "new" | "existing" | null; wa: string; freeShippingMax: number | null; waitlisted: string[]; referral: { ok: boolean; message: string } | null };
 type Profile = NonNullable<Awaited<ReturnType<typeof getCheckoutProfile>>>;
 export type BundleRule = {
   max_qty_per_customer: number | null;
@@ -106,6 +107,8 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   const router = useRouter();
   const [payChoice, setPayChoice] = useState<"qris" | "wa">("qris");
   const [voucher, setVoucher] = useState<{ code: string; discount: number; subtotal: number } | null>(null);
+  // Kode referral teman (opsional). Bisa terisi otomatis dari link ?ref=KODE.
+  const [referral, setReferral] = useState<string | null>(null);
   // A voucher priced on another cart total is re-checked by the server anyway; drop it here.
   const appliedVoucher = voucher && voucher.subtotal === total ? voucher : null;
   // Semangka/melon in the cart: weight per fruit varies, admin confirms first.
@@ -292,6 +295,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         instant: instant ? form.instantRate?.label ?? form.app : null,
         payment: payQris ? "qris" : null,
         voucher: appliedVoucher?.code ?? null,
+        referralCode: referral,
         notes: orderNotes(snapshot, form.notes, instant ? form.instantRate : null, jatim, waitlistNames),
         key: orderKey.current!,
         deliveryMode,
@@ -347,7 +351,9 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         router.push(`/bayar/${res.code}?k=${encodeURIComponent(key)}`);
         return;
       }
+      if (res.referral?.ok) clearStoredReferral();
       setDone({
+        referral: res.referral,
         code: res.code,
         customerStatus: res.customerStatus,
         freeShippingMax: res.freeShippingMax,
@@ -669,6 +675,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
               applied={appliedVoucher}
               onApply={(v) => setVoucher(v ? { ...v, subtotal: total } : null)}
             />
+            <ReferralField applied={referral} onApply={setReferral} />
             {(() => {
               // QRIS available kalau fee pasti. Kalau belum pasti → fallback info box.
               if (waitlisted.length > 0) {
@@ -974,6 +981,75 @@ function VoucherField({
 }
 
 
+/** Kode referral teman: dicek ke CRM, dicatat setelah pesanan dibuat. Kode salah tidak menghalangi checkout. */
+function ReferralField({
+  applied,
+  onApply,
+}: {
+  applied: string | null;
+  onApply: (code: string | null) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const tried = useRef(false);
+  const run = (c: string) =>
+    start(async () => {
+      setError(null);
+      const r = await checkReferral(c);
+      if (r.ok) {
+        onApply(r.code);
+        storeReferral(r.code);
+        setCode("");
+      } else {
+        setCode(c);
+        setError(r.error);
+      }
+    });
+  // Kode dari link ?ref= (disimpan di browser) langsung dicek sekali.
+  useEffect(() => {
+    const stored = readStoredReferral();
+    if (stored && !applied && !tried.current) {
+      tried.current = true;
+      run(stored);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (applied)
+    return (
+      <p className="mt-2 flex items-center justify-between rounded-xl bg-lime-100 px-3 py-2 text-xs font-medium text-leaf-900">
+        <span>
+          <Gift className="mr-1 inline h-4 w-4 align-[-3px]" />
+          Kode referral {applied} dipakai
+        </span>
+        <button type="button" onClick={() => { onApply(null); clearStoredReferral(); }} className="text-plum-700 underline">
+          hapus
+        </button>
+      </p>
+    );
+  return (
+    <div className="mt-2">
+      <div className="flex gap-2">
+        <input
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20))}
+          placeholder="Kode referral teman (opsional)"
+          className="h-10 min-w-0 flex-1 rounded-xl border border-leaf-100 bg-white px-3 text-sm uppercase outline-none focus:border-leaf-500"
+        />
+        <button
+          type="button"
+          disabled={!code.trim() || pending}
+          onClick={() => run(code)}
+          className="h-10 rounded-xl border border-leaf-700 px-4 text-sm font-semibold text-leaf-700 hover:bg-leaf-50 disabled:opacity-50"
+        >
+          {pending ? "…" : "Pakai"}
+        </button>
+      </div>
+      {error && <p className="mt-1 text-xs text-plum-700">{error}</p>}
+    </div>
+  );
+}
+
 function OngkirLines({
   mode = "reguler",
   instantApp,
@@ -1127,6 +1203,11 @@ function OrderPlaced({ done }: { done: Done }) {
         <p className="mt-4 rounded-2xl bg-sun-300/25 px-4 py-2.5 text-left text-sm text-ink ring-1 ring-sun-400/50">
           <b>Pesanan ini masuk waiting list.</b> Kuota {done.waitlisted.join(", ")} untuk tanggal kirim ini sudah penuh. Kakak belum
           perlu bayar. Admin akan mengabari via WhatsApp kalau ada slot.
+        </p>
+      ) : null}
+      {done.referral ? (
+        <p className={`mt-4 rounded-2xl px-4 py-2.5 text-left text-sm ring-1 ${done.referral.ok ? "bg-lime-100 text-leaf-900 ring-lime-200" : "bg-sun-300/25 text-ink ring-sun-400/50"}`}>
+          {done.referral.message}
         </p>
       ) : null}
       {done.freeShippingMax ? (

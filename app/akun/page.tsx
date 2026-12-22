@@ -7,6 +7,8 @@ import { rupiah } from "@/lib/format";
 import { logout } from "../masuk/actions";
 import { getProfile } from "@/lib/profile";
 import { getAccountOverview, type AccountOverview } from "@/lib/account-overview";
+import { getMyReferral, type MyReferral } from "@/lib/account-referral";
+import { ReferralShare } from "./ReferralShare";
 import { getProducts, type Product } from "@/lib/catalog";
 import { manageReminders, manageSubscriptions } from "./actions";
 import { RemindersPanel, SubscriptionsPanel } from "./RetentionPanels";
@@ -20,8 +22,8 @@ export const metadata: Metadata = { title: "Akun Saya", robots: { index: false }
 export default async function AkunPage() {
   const account = await getAccount();
   if (!account) redirect("/masuk?next=/akun");
-  const [reminders, subscriptions, profile, overview, allProducts] = await Promise.all([
-    manageReminders("list"), manageSubscriptions("list"), getProfile(), getAccountOverview(), getProducts(),
+  const [reminders, subscriptions, profile, overview, allProducts, myReferral] = await Promise.all([
+    manageReminders("list"), manageSubscriptions("list"), getProfile(), getAccountOverview(), getProducts(), getMyReferral(),
   ]);
 
   const firstName = account.name ? account.name.split(" ")[0] : null;
@@ -75,9 +77,9 @@ export default async function AkunPage() {
       <AccountShell
         tabs={tabs}
         sections={{
-          ringkasan: <Ringkasan account={account} profile={profile} overview={overviewSafe} />,
+          ringkasan: <Ringkasan account={account} profile={profile} overview={overviewSafe} referral={myReferral} />,
           pesanan: <PesananList orders={account.orders} />,
-          loyalty: <LoyaltyPanel overview={overviewSafe} />,
+          loyalty: <LoyaltyPanel overview={overviewSafe} referral={myReferral} />,
           voucher: <VoucherPanel overview={overviewSafe} />,
           favorit: <FavoritPanel overview={overviewSafe} />,
           rekomendasi: <RekomendasiPanel products={recommendations} />,
@@ -106,10 +108,25 @@ function Card({ children, title, hint }: { children: React.ReactNode; title?: st
   );
 }
 
-function Ringkasan({ account, profile, overview }: {
+function ReferralBlock({ referral }: { referral: MyReferral | null }) {
+  if (!referral || !referral.enabled) return null;
+  return (
+    <ReferralShare
+      code={referral.code}
+      shareUrl={`${site.url}/?ref=${encodeURIComponent(referral.code)}`}
+      referrerPoints={referral.referrerPoints}
+      referredPoints={referral.referredPoints}
+      invited={referral.invited}
+      rewarded={referral.rewarded}
+    />
+  );
+}
+
+function Ringkasan({ account, profile, overview, referral }: {
   account: Awaited<ReturnType<typeof getAccount>>;
   profile: Awaited<ReturnType<typeof getProfile>>;
   overview: AccountOverview;
+  referral: MyReferral | null;
 }) {
   if (!account) return null;
   const birthLocked = !!(profile?.birth_date);
@@ -136,6 +153,9 @@ function Ringkasan({ account, profile, overview }: {
         <p className="mt-2 text-4xl font-extrabold tabular-nums text-leaf-900">{overview.vouchers.length}</p>
         <p className="mt-1 text-xs text-leaf-900/70">Siap dipakai di order berikutnya</p>
       </div>
+
+      {/* Kode referral untuk dibagikan */}
+      <ReferralBlock referral={referral} />
 
       {/* Tanggal lahir */}
       <div className="rounded-2xl bg-white p-5 ring-1 ring-leaf-100">
@@ -261,7 +281,7 @@ function OrderRow({ o }: { o: AccountOrder }) {
   );
 }
 
-function LoyaltyPanel({ overview }: { overview: AccountOverview }) {
+function LoyaltyPanel({ overview, referral }: { overview: AccountOverview; referral: MyReferral | null }) {
   return (
     <div className="space-y-4">
       <div className="rounded-2xl bg-gradient-to-br from-leaf-700 to-leaf-900 p-6 text-white ring-1 ring-leaf-700">
@@ -273,6 +293,7 @@ function LoyaltyPanel({ overview }: { overview: AccountOverview }) {
           Setiap <b className="text-white">Rp100.000</b> belanja = <b className="text-white">1 poin</b>. Poin bisa ditukar jadi voucher di bawah ini.
         </p>
       </div>
+      <ReferralBlock referral={referral} />
       <RedeemCard overview={overview} />
       <Card title="Riwayat poin terakhir">
         {overview.loyalty_history.length === 0 ? (

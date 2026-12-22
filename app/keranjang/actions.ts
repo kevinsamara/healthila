@@ -43,6 +43,8 @@ const Input = z.object({
   slot: z.number().int().min(1).max(3).nullable(),
   payment: z.enum(["qris"]).nullable(),
   voucher: z.string().trim().max(40).nullable(),
+  /** Kode referral teman (healthila-crm 0209). Dicatat setelah order dibuat; kode salah tidak menggagalkan order. */
+  referralCode: z.string().trim().max(20).nullable().optional(),
   lines: z.array(Line).min(1).max(50),
   key: z.string().uuid(),
   /**
@@ -78,6 +80,8 @@ export type PlaceOrderResult =
       webOrderNumber: number | null;
       /** Pay now with QRIS at /bayar/<code>?k=<key>. */
       qris: boolean;
+      /** Hasil kode referral, kalau pembeli mengisi. */
+      referral: { ok: boolean; message: string } | null;
     }
   | { ok: false; error: string; fallback?: boolean };
 
@@ -106,7 +110,9 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
   const jatimLine = input.deliveryMode === "jatim_flat"
     ? `📦 JATIM FLAT · ${rupiah(20000)} · ${input.shippingCity ?? "luar Malang"} — ETA malam/pagi, admin book kurir`
     : null;
-  const notes = [jatimLine ?? instantLine ?? ongkirLine, input.notes].filter(Boolean).join("\n").slice(0, 500) || null;
+  const referralCode = cleanReferralCode(input.referralCode);
+  const referralLine = referralCode ? `🎁 Kode referral dari pembeli: ${referralCode}` : null;
+  const notes = [jatimLine ?? instantLine ?? ongkirLine, referralLine, input.notes].filter(Boolean).join("\n").slice(0, 500) || null;
   if (input.payment === "qris" && (await confirmOnlyNames(input.lines.map((l) => l.productId))).length > 0)
     return { ok: false, error: "Semangka & melon perlu dikonfirmasi admin dulu (berat per buah). Pilih “Konfirmasi via WhatsApp”." };
   // Hitung shipping cost per mode. QRIS hanya boleh kalau fee pasti.
@@ -159,6 +165,19 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
       p_gift_card_from: input.giftCardFrom?.trim() || null,
       p_gift_card_message: input.giftCardMessage?.trim() || null,
     });
+    // Referral dicatat setelah order ada. Gagal di sini tidak menggagalkan order:
+    // kodenya tetap tertulis di catatan order untuk admin.
+    let referral: { ok: boolean; message: string } | null = null;
+    if (referralCode) {
+      try {
+        const r = await webRpc<{ ok: boolean; error?: string }>("web_apply_referral", { p_key: input.key, p_code: referralCode });
+        referral = r.ok
+          ? { ok: true, message: `Kode referral ${referralCode} tercatat. Bonus poin masuk setelah invoice pertama terbit.` }
+          : { ok: false, message: `Kode referral ${referralCode} tidak dipakai: ${r.error ?? "tidak valid"}` };
+      } catch {
+        referral = { ok: false, message: `Kode referral ${referralCode} belum bisa dicatat otomatis. Admin akan mengeceknya dari catatan pesanan.` };
+      }
+    }
     // The staff-group "PESANAN WEBSITE BARU" message is sent by the CRM only
     // (pg_cron web-notify-sweep, stamps orders.web_notified_at). Sending it here
     // too made every order arrive twice (owner, Dec 2026).
@@ -169,6 +188,7 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
       freeShippingMax: res.free_shipping_max ?? null,
       webOrderNumber: res.web_order_number ?? null,
       qris: input.payment === "qris",
+      referral,
     };
   } catch (e) {
     return {
@@ -251,6 +271,26 @@ export async function checkVoucher(
     return { ok: true, code: r.code!, discount: Number(r.discount) };
   } catch {
     return { ok: false, error: "Voucher belum bisa dicek, coba lagi." };
+  }
+}
+
+function cleanReferralCode(raw: unknown): string {
+  return String(raw ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+}
+
+/** Cek kode referral di keranjang (healthila-crm 0209). web_apply_referral mengecek ulang setelah order dibuat. */
+export async function checkReferral(code: string): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+  const c = cleanReferralCode(code);
+  if (!c) return { ok: false, error: "Masukkan kode referral." };
+  try {
+    const r = await webRpc<{ ok: boolean; code?: string; error?: string }>("web_referral_check", {
+      p_code: c,
+      p_session_token: await sessionToken(),
+    });
+    if (!r.ok) return { ok: false, error: r.error ?? "Kode referral tidak valid." };
+    return { ok: true, code: r.code ?? c };
+  } catch {
+    return { ok: false, error: "Kode referral belum bisa dicek, coba lagi." };
   }
 }
 
