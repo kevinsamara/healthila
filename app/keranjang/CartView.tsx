@@ -1,6 +1,8 @@
 "use client";
 
-import ShareLocation, { gpsNote, type BuyerGps } from "./ShareLocation";
+import { checkCheckoutAddress, type CheckoutAddressCheck } from "./actions";
+import ShareLocation, { gpsNote, requestBuyerGps, type BuyerGps } from "./ShareLocation";
+import AddressConfirm from "./AddressConfirm";
 import { Hila } from "@/components/Hila";
 import Image from "next/image";
 import Link from "next/link";
@@ -117,7 +119,16 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   }, [now, form.ship, form.tonight, form.date]);
   const [error, setError] = useState<string | null>(null);
   // Lokasi GPS pembeli (opsional) supaya kurir tidak menebak dari alamat teks.
-  const [buyerGps, setBuyerGps] = useState<BuyerGps | null>(null);
+  const [buyerGps, setBuyerGpsState] = useState<BuyerGps | null>(null);
+  // Ref ikut diperbarui supaya submit ulang otomatis langsung membaca nilai terbaru.
+  const buyerGpsRef = useRef<BuyerGps | null>(null);
+  const setBuyerGps = (v: BuyerGps | null) => { buyerGpsRef.current = v; setBuyerGpsState(v); };
+  // Konfirmasi alamat rancu / kurang lengkap sebelum pesanan dibuat.
+  const [addrCheck, setAddrCheck] = useState<CheckoutAddressCheck | null>(null);
+  const addrOkRef = useRef<string | null>(null);
+  const addrWarnRef = useRef<string[]>([]);
+  const formRef = useRef<HTMLFormElement>(null);
+  const resubmit = () => setTimeout(() => formRef.current?.requestSubmit(), 0);
   const [done, setDone] = useState<Done | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [pending, startTransition] = useTransition();
@@ -294,6 +305,24 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
       setError("Centang dulu bahwa Kakak mengerti pesanan ini masuk waiting list.");
       return;
     }
+    // Alamat rancu / kurang lengkap / nama tempat di beberapa lokasi → konfirmasi
+    // dulu (kecuali pembeli sudah membagikan / memilih lokasi). Flat Jatim di luar Malang dilewati.
+    const addrKey = form.address.trim();
+    if (!jatim && !buyerGpsRef.current && addrOkRef.current !== addrKey) {
+      setError(null);
+      startTransition(async () => {
+        const r = await checkCheckoutAddress(addrKey).catch(() => null);
+        if (r?.needsConfirm) {
+          addrWarnRef.current = r.reasons;
+          setAddrCheck(r);
+          return;
+        }
+        addrOkRef.current = addrKey;
+        addrWarnRef.current = [];
+        resubmit();
+      });
+      return;
+    }
     // Clock checked again at submit: the form may have been open since before 17.00.
     const submitNow = jakartaNow();
     const shipDate = form.date || (instant || jatim ? firstShipDate(submitNow) : earliestDeliveryDate(slots, submitNow));
@@ -339,15 +368,23 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         payment: payQris && !tonight ? "qris" : null,
         voucher: appliedVoucher?.code ?? null,
         referralCode: referral,
-        notes: orderNotes(snapshot, form.notes, instant ? form.instantRate : null, jatim, waitlistNames, gpsNote(buyerGps)),
+        notes: orderNotes(
+          snapshot, form.notes, instant ? form.instantRate : null, jatim, waitlistNames,
+          [
+            gpsNote(buyerGpsRef.current),
+            !buyerGpsRef.current && addrWarnRef.current.length
+              ? `⚠️ CEK ALAMAT (pembeli bilang sudah benar): ${addrWarnRef.current.join("; ")}`
+              : null,
+          ].filter(Boolean).join("\n") || null,
+        ),
         key: orderKey.current!,
         deliveryMode,
         instantShippingFee: instant ? form.instantRate?.price ?? null : null,
         shippingCity: dest?.city ?? null,
         shippingProvince: dest?.province ?? null,
         // Lokasi GPS pembeli lebih akurat daripada tebakan alamat teks.
-        shippingLat: buyerGps?.lat ?? dest?.lat ?? null,
-        shippingLng: buyerGps?.lng ?? dest?.lng ?? null,
+        shippingLat: buyerGpsRef.current?.lat ?? dest?.lat ?? null,
+        shippingLng: buyerGpsRef.current?.lng ?? dest?.lng ?? null,
         // Tebus Murah lines (isRedeem) skip placeOrder: price di DB bukan
         // tebus price. Mereka di-append terpisah pakai web_redeem_add_to_order
         // setelah order terbuat (lihat applyRedeemBatch di bawah).
@@ -435,7 +472,29 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
 
   return (
     // data-hide-fab: on phones & tablets the floating WhatsApp / Hila buttons covered "Buat pesanan" (globals.css).
-    <form onSubmit={checkout} data-hide-fab>
+    <form ref={formRef} onSubmit={checkout} data-hide-fab>
+      {addrCheck && (
+        <AddressConfirm
+          address={form.address.trim()}
+          check={addrCheck}
+          onPick={(c) => {
+            setBuyerGps({ lat: c.lat, lng: c.lng, accuracy: 0, label: c.label });
+            setAddrCheck(null);
+            resubmit();
+          }}
+          onShareLocation={() => {
+            requestBuyerGps()
+              .then((g) => { setBuyerGps(g); setAddrCheck(null); resubmit(); })
+              .catch((e: unknown) => { setAddrCheck(null); setError(e instanceof Error ? e.message : "Lokasi belum terbaca."); });
+          }}
+          onEdit={() => setAddrCheck(null)}
+          onProceed={() => {
+            addrOkRef.current = form.address.trim();
+            setAddrCheck(null);
+            resubmit();
+          }}
+        />
+      )}
       {/* Cart header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
