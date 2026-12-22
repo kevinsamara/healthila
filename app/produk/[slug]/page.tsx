@@ -7,6 +7,9 @@ import { ProductGallery } from "@/components/ProductGallery";
 import { ProductJsonLd } from "@/components/JsonLd";
 import { WhatsAppIcon } from "@/components/WhatsAppFab";
 import { getProductBySlug, getProducts, type Product } from "@/lib/catalog";
+import { flashSoon } from "@/lib/flash";
+import { FlashSoonNotice } from "@/components/FlashSoon";
+import { cardUnit } from "@/lib/price";
 import { sectionLabel, waLink } from "@/lib/site";
 import { AddToCart } from "./AddToCart";
 import { CONFIRM_ONLY_NOTE, isConfirmOnly } from "@/lib/confirm-only";
@@ -83,6 +86,7 @@ export default async function ProductPage({ params }: PageProps<"/produk/[slug]"
     .slice(0, 4);
   const sectionHref = SECTION_PAGE[product.section];
   const group = product.product_group ?? product.category;
+  const soon = product.in_stock ? flashSoon(product) : null;
 
   return (
     <>
@@ -125,6 +129,15 @@ export default async function ProductPage({ params }: PageProps<"/produk/[slug]"
               {group}
             </Link>
             <h1 className="mt-3 text-4xl leading-tight font-extrabold text-ink sm:text-5xl">{product.name}</h1>
+            {soon && (
+              <FlashSoonNotice
+                startsAt={soon.starts_at}
+                endsAt={soon.ends_at}
+                price={soon.price}
+                promoPrice={soon.promo_price}
+                unit={product.packagings.length > 1 ? null : cardUnit(product)}
+              />
+            )}
 
             <AddToCart product={product} fruits={fruits} />
             {isConfirmOnly(product.category) && (
