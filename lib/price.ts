@@ -27,3 +27,13 @@ export function cardUnit(p: Product): string | null {
   const units = new Set(p.packagings.map((k) => sellUnit(p, k)));
   return units.size === 1 ? [...units][0] : null;
 }
+
+/**
+ * "Mulai dari" price a parcel without a fixed price is sold at (its base
+ * package), from Healthila OS; web_place_order charges the same. Null when the
+ * parcel has a price or variants, or no start price is set yet.
+ */
+export function parcelStartPrice(p: Product): number | null {
+  if (p.section !== "parcel" || p.packagings.length > 0 || p.price != null || p.promo_price != null) return null;
+  return p.start_price;
+}

@@ -56,6 +56,13 @@ export type Product = {
   occasions: string[];
   /** Parcels priced per order: the matching container's "mulai dari" price. */
   from_price: number | null;
+  /**
+   * Parcels: "mulai dari" set on the product in Healthila OS
+   * (start_from_price). Unlike the container fallback in from_price, the
+   * checkout (web_place_order) charges this one, so it makes a parcel without
+   * a fixed price buyable as its base package.
+   */
+  start_price: number | null;
   /** Automatic sales label (healthila-crm 0125): top sellers 30 days / fastest this week. */
   sales_badge: "best_seller" | "favorite" | null;
   /** Admin-flagged "HOT" di CRM — tampil di section Produk HOT homepage. */
@@ -88,6 +95,7 @@ function normalize(row: Record<string, unknown>): Product {
     occasions: (row.occasions as string[] | null) ?? [],
     photos: [],
     from_price: null,
+    start_price: null,
     sales_badge: null,
     is_hot: !!row.is_hot,
     promo_ends_at: (row.promo_ends_at as string | null) ?? null,
@@ -103,7 +111,9 @@ function normalize(row: Record<string, unknown>): Product {
       promo_price: num(p.promo_price),
       promo_ends_at: (p.promo_ends_at as string | null) ?? null,
       stock_qty: p.stock_qty == null ? null : Number(p.stock_qty),
-    })),
+    }))
+      // Parcels: a variant at Rp0 in the CRM is a placeholder, not a free parcel.
+      .filter((k) => row.section !== "parcel" || (k.promo_price ?? k.price ?? 0) > 0),
   };
   product.product_group = canonicalGroup(product.product_group ?? product.category);
   // Fallback flash-sale: kalau product-level promo kosong, tapi salah satu
@@ -221,8 +231,9 @@ async function loadProducts(): Promise<Product[]> {
     // tidak bergantung pada container-match heuristic.
     const admin = rows[i]!["start_from_price"];
     const adminPrice = admin == null ? null : Number(admin);
-    if (adminPrice != null && Number.isFinite(adminPrice)) {
+    if (adminPrice != null && Number.isFinite(adminPrice) && adminPrice > 0) {
       p.from_price = adminPrice;
+      p.start_price = adminPrice;
       continue;
     }
     // Fallback: container-based (existing behavior).

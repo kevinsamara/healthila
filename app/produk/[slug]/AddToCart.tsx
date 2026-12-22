@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { Product } from "@/lib/catalog";
 import { addItem } from "@/lib/cart";
 import { qtyLabel, rupiah } from "@/lib/format";
-import { sellUnit } from "@/lib/price";
+import { parcelStartPrice, sellUnit } from "@/lib/price";
 import { waLink } from "@/lib/site";
 import { selectVariant, useSelectedVariant } from "@/lib/variant-store";
 import { fruitPortions, kgLabel, type FruitPortion } from "@/lib/confirm-only";
@@ -18,8 +18,6 @@ type Option = { id: string | null; label: string; price: number | null; was: num
 
 const BASE_PACKAGE = "Paket harga mulai";
 
-/** "Harga mulai" of a Parcel Natal with no fixed price: buyable as the base package (crm 0150). */
-const startPrice = (p: Product) => (isNatalCategory(p.category) && p.packagings.length === 0 ? p.from_price : null);
 
 export function AddToCart({ product, fruits }: { product: Product; /** Parcels: ready fruit to pick the contents from. */ fruits?: ReadyFruit[] }) {
   const portions = fruitPortions(product.id);
@@ -42,12 +40,12 @@ function PackAddToCart({ product, fruits }: { product: Product; fruits?: ReadyFr
         {
           id: null,
           label: product.unit ? `per ${product.unit}` : "",
-          price: product.promo_price ?? product.price ?? startPrice(product),
+          price: product.promo_price ?? product.price ?? parcelStartPrice(product),
           was: product.promo_price != null ? product.price : null,
         },
       ];
-  // Parcel Natal without a fixed price: the "harga mulai" base package (crm 0150).
-  const basePackage = product.price == null && product.promo_price == null && startPrice(product) != null;
+  // Parcel without a fixed price: the "harga mulai" base package.
+  const basePackage = parcelStartPrice(product) != null;
 
   // Shared with ProductGallery: picking a variant slides the gallery to its photo.
   const variantId = useSelectedVariant(product.id, (options.find((o) => !o.soldOut) ?? options[0]).id);
@@ -233,10 +231,12 @@ function PackAddToCart({ product, fruits }: { product: Product; fruits?: ReadyFr
             Tambah ke Keranjang
           </button>
           {filling && fruits && <ParcelFillDialog fruits={fruits} natal={isNatalCategory(product.category)} onClose={() => setFilling(false)} onConfirm={add} />}
-          {isNatalCategory(product.category) && (
-            // Natal parcels: checkout directly, or talk it through first.
+          {product.section === "parcel" && (
+            // Parcels: checkout directly, or talk it through first.
             <a
-              href={waLink(`Halo Healthila, saya mau konsultasi ${product.name}${opt.id ? ` (${opt.label})` : ""} untuk Natal`)}
+              href={waLink(
+                `Halo Healthila, saya mau konsultasi ${product.name}${opt.id ? ` (${opt.label})` : ""}${isNatalCategory(product.category) ? " untuk Natal" : ""}`,
+              )}
               target="_blank"
               rel="noopener noreferrer"
               className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white text-base font-bold text-[#128c4a] ring-1 ring-[#25D366] hover:bg-[#25D366]/10"
