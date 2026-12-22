@@ -8,7 +8,7 @@ import { rupiah } from "@/lib/format";
 import { getProducts } from "@/lib/catalog";
 import { isConfirmOnly } from "@/lib/confirm-only";
 import { isNatalCategory } from "@/lib/natal";
-import { INSTANT_APPS, isSunday, nextDeliveryDate } from "@/lib/delivery";
+import { INSTANT_APPS, SAME_DAY_CLOSE_LABEL, isLateSameDay, isSunday, jakartaNow, nextDeliveryDate } from "@/lib/delivery";
 import { getAccount, sessionToken } from "@/lib/session";
 import { webRpc, WebRpcError, webSecret } from "@/lib/web-rpc";
 
@@ -39,6 +39,8 @@ const Input = z.object({
     .nullable(),
   /** Instant delivery via an ojol app (admin books it). Dengan Biteship quote, QRIS bisa langsung. */
   instant: z.string().max(40).nullable().optional(),
+  /** Instant delivery tonight, asked after 17.00 WIB: admin confirms on WhatsApp first, no QRIS. */
+  tonight: z.boolean().optional(),
   notes: z.string().max(500).nullable(),
   slot: z.number().int().min(1).max(3).nullable(),
   payment: z.enum(["qris"]).nullable(),
@@ -90,6 +92,22 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Data pesanan tidak valid" };
   const input = parsed.data;
 
+  // From 17.00 WIB nothing more goes out today. Delivery tonight is only a request
+  // to admin (instant via ojol, confirmed on WhatsApp, paid after) — never QRIS.
+  const now = jakartaNow();
+  const lateTonight = isLateSameDay(input.date, now);
+  if (lateTonight && !(input.deliveryMode === "instant" && input.tonight))
+    return {
+      ok: false,
+      error: `Sudah lewat jam ${SAME_DAY_CLOSE_LABEL}, pengiriman hari ini sudah tutup. Pilih tanggal kirim besok, atau pilih Instan via ojol lalu centang “kirim malam ini” supaya admin konfirmasi dulu via WhatsApp.`,
+    };
+  if (lateTonight && input.payment === "qris")
+    return { ok: false, error: "Kirim malam ini perlu dikonfirmasi admin via WhatsApp dulu, jadi belum bisa bayar QRIS." };
+  const hhmm = `${String(Math.floor(now.minutes / 60)).padStart(2, "0")}.${String(now.minutes % 60).padStart(2, "0")}`;
+  const tonightLine = lateTonight
+    ? `🌙 MINTA KIRIM MALAM INI (pesan ${hhmm} WIB, lewat jam ${SAME_DAY_CLOSE_LABEL}) — konfirmasi admin via WA dulu, BELUM BAYAR`
+    : null;
+
   const phone = parsePhoneNumberFromString(input.phone, "ID");
   if (!phone || !phone.isValid()) return { ok: false, error: "Nomor WhatsApp tidak valid. Contoh: 0812 3456 7890" };
 
@@ -112,7 +130,7 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
     : null;
   const referralCode = cleanReferralCode(input.referralCode);
   const referralLine = referralCode ? `🎁 Kode referral dari pembeli: ${referralCode}` : null;
-  const notes = [jatimLine ?? instantLine ?? ongkirLine, referralLine, input.notes].filter(Boolean).join("\n").slice(0, 500) || null;
+  const notes = [tonightLine, jatimLine ?? instantLine ?? ongkirLine, referralLine, input.notes].filter(Boolean).join("\n").slice(0, 500) || null;
   if (input.payment === "qris" && (await confirmOnlyNames(input.lines.map((l) => l.productId))).length > 0)
     return { ok: false, error: "Semangka & melon perlu dikonfirmasi admin dulu (berat per buah). Pilih “Konfirmasi via WhatsApp”." };
   // Hitung shipping cost per mode. QRIS hanya boleh kalau fee pasti.

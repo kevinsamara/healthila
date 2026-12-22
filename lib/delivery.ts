@@ -67,9 +67,27 @@ export function nextDeliveryDate(today = jakartaNow().date) {
  * order for kloter 2 landed on Monday (owner, Dec 2026).
  */
 export function earliestDeliveryDate(slots: DeliverySlot[], now = jakartaNow()) {
-  if (!isSunday(now.date) && sameDayCutoff(slots.filter((s) => s.enabled), now)) return now.date;
+  if (!sameDayClosed(now) && sameDayCutoff(slots.filter((s) => s.enabled), now)) return now.date;
   return nextDeliveryDate(now.date);
 }
+
+/**
+ * From 17.00 WIB nothing more goes out today, whatever the courier: staff have
+ * gone home. An order placed later ships the next delivery day, unless the buyer
+ * asks for tonight — then admin confirms on WhatsApp first, never QRIS (owner, Dec 2026).
+ */
+export const SAME_DAY_CLOSE_MIN = 17 * 60;
+export const SAME_DAY_CLOSE_LABEL = "17.00";
+
+/** True when today's deliveries are over: Sunday, or 17.00 WIB has passed. */
+export const sameDayClosed = (now = jakartaNow()) => isSunday(now.date) || now.minutes >= SAME_DAY_CLOSE_MIN;
+
+/** Earliest day for instant / Jatim orders: today until 17.00, else the next delivery day. */
+export const firstShipDate = (now = jakartaNow()) => (sameDayClosed(now) ? nextDeliveryDate(now.date) : now.date);
+
+/** Delivery today asked for after 17.00 (needs admin's OK on WhatsApp). */
+export const isLateSameDay = (date: string | null | undefined, now = jakartaNow()) =>
+  !!date && date === now.date && !isSunday(now.date) && now.minutes >= SAME_DAY_CLOSE_MIN;
 
 /** "Senin, 9 November" */
 export const dayLabel = (date: string) =>
