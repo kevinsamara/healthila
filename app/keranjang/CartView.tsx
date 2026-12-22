@@ -15,6 +15,10 @@ import {
   jakartaNow,
   nextDeliveryDate,
   earliestDeliveryDate,
+  firstShipDate,
+  isLateSameDay,
+  SAME_DAY_CLOSE_LABEL,
+  sameDayClosed,
   sameDayCutoff,
   slotOpen,
   slotTime,
@@ -59,13 +63,15 @@ type Form = {
   app: InstantApp | null;
   /** Snapshot pilihan dari Biteship rates (null kalau fallback ke chip picker). */
   instantRate: InstantRateOption | null;
+  /** Instant only, after 17.00 WIB: buyer asks for delivery tonight (admin confirms on WhatsApp, no QRIS). */
+  tonight: boolean;
 };
 
 const JATIM_FLAT_FEE = 20000;
 const JATIM_MAX_WEIGHT_G = 10000;
 const JATIM_PROVINCE_KEYWORDS = /jawa timur|east java/i;
 const MALANG_CITY_KEYWORDS = /^(kota\s+)?malang(\s+city)?$|^malang\s+kabupaten$|^kabupaten\s+malang$/i;
-type Done = { code: string; customerStatus: "new" | "existing" | null; wa: string; freeShippingMax: number | null; waitlisted: string[]; referral: { ok: boolean; message: string } | null };
+type Done = { tonight: string | null; code: string; customerStatus: "new" | "existing" | null; wa: string; freeShippingMax: number | null; waitlisted: string[]; referral: { ok: boolean; message: string } | null };
 type Profile = NonNullable<Awaited<ReturnType<typeof getCheckoutProfile>>>;
 export type BundleRule = {
   max_qty_per_customer: number | null;
@@ -79,7 +85,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   const items = useCart();
   const [form, setForm] = useState<Form>({
     name: "", phone: "", address: "", date: "", notes: "", slot: null,
-    ship: "kurir", app: null, instantRate: null,
+    ship: "kurir", app: null, instantRate: null, tonight: false,
     giftMode: false, recipientName: "", recipientPhone: "",
     giftCardTo: "", giftCardFrom: "", giftCardMessage: "",
   });
@@ -90,6 +96,24 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
     // eslint-disable-next-line react-hooks/set-state-in-effect -- needs the browser clock
     setForm((f) => (f.date ? f : { ...f, date: earliestDeliveryDate(slots) }));
   }, [slots]);
+  // Browser clock (page is cached), ticking so a form left open past 17.00 moves on.
+  const [now, setNow] = useState<ReturnType<typeof jakartaNow> | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clock is browser-only (page is cached)
+    setNow(jakartaNow());
+    const id = setInterval(() => setNow(jakartaNow()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  // From 17.00 nothing more goes out today: today's date moves to the next delivery
+  // day, unless the buyer asked for instant delivery tonight (owner, Dec 2026).
+  const closedToday = now != null && sameDayClosed(now);
+  useEffect(() => {
+    if (!now) return;
+    const asksTonight = form.ship === "instan" && form.tonight && isLateSameDay(now.date, now);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reacts to the browser clock
+    if (form.tonight && !asksTonight) setForm((f) => ({ ...f, tonight: false }));
+    if (sameDayClosed(now) && form.date === now.date && !asksTonight) setForm((f) => ({ ...f, date: nextDeliveryDate(now.date) }));
+  }, [now, form.ship, form.tonight, form.date]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -165,6 +189,8 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   // QRIS needs a known ongkir; otherwise admin confirms the total on WhatsApp.
   const instant = form.ship === "instan";
   const jatim = form.ship === "jatim";
+  // Instant tonight after 17.00: only a request — admin confirms on WhatsApp, paid after.
+  const lateTonight = instant && form.tonight && now != null && isLateSameDay(form.date, now);
   // Jatim non-Malang eligibility — province match AND city NOT Malang AND weight ≤ 10kg.
   const dest = instantRates.info.destination;
   const weightGrams = instantRates.info.weightGrams;
@@ -179,6 +205,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   const effectivePayChoice = jatim ? "qris" : payChoice;
   const payQris =
     effectivePayChoice === "qris" &&
+    !lateTonight &&
     confirmOnly.length === 0 &&
     waitlisted.length === 0 &&
     ((!instant && !jatim && ongkir.fee != null && !ongkir.loading) ||
@@ -264,6 +291,18 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
       setError("Centang dulu bahwa Kakak mengerti pesanan ini masuk waiting list.");
       return;
     }
+    // Clock checked again at submit: the form may have been open since before 17.00.
+    const submitNow = jakartaNow();
+    const shipDate = form.date || (instant || jatim ? firstShipDate(submitNow) : earliestDeliveryDate(slots, submitNow));
+    const tonight = instant && form.tonight && isLateSameDay(shipDate, submitNow);
+    if (isLateSameDay(shipDate, submitNow) && !tonight) {
+      const next = nextDeliveryDate(submitNow.date);
+      setForm((f) => ({ ...f, date: next }));
+      setError(
+        `Sudah lewat jam ${SAME_DAY_CLOSE_LABEL}, pengiriman hari ini sudah tutup. Tanggal kirim kami pindah ke ${dayLabel(next)}. Cek lagi lalu tekan Buat Pesanan.`,
+      );
+      return;
+    }
     setError(null);
     const firstAttempt = orderKey.current == null;
     orderKey.current ??= crypto.randomUUID();
@@ -290,10 +329,11 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         giftCardFrom: form.giftMode ? form.giftCardFrom.trim() || form.name.trim() || null : null,
         giftCardMessage: form.giftMode ? form.giftCardMessage.trim() || null : null,
         // Empty date = as soon as possible: today while a run is open, else the next delivery day (never Sunday).
-        date: form.date || (instant || jatim ? instantDate() : earliestDeliveryDate(slots)),
+        date: shipDate,
         slot: instant || jatim ? null : form.slot,
         instant: instant ? form.instantRate?.label ?? form.app : null,
-        payment: payQris ? "qris" : null,
+        tonight,
+        payment: payQris && !tonight ? "qris" : null,
         voucher: appliedVoucher?.code ?? null,
         referralCode: referral,
         notes: orderNotes(snapshot, form.notes, instant ? form.instantRate : null, jatim, waitlistNames),
@@ -346,19 +386,20 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
           if (r.redeemOfferId) await applyRedeemToWebOrder(res.code, r.redeemOfferId);
         }
       }
-      if (res.qris && key) {
+      if (res.qris && key && !tonight) {
         clearCart();
         router.push(`/bayar/${res.code}?k=${encodeURIComponent(key)}`);
         return;
       }
       if (res.referral?.ok) clearStoredReferral();
       setDone({
+        tonight: tonight ? nextDeliveryDate(submitNow.date) : null,
         referral: res.referral,
         code: res.code,
         customerStatus: res.customerStatus,
         freeShippingMax: res.freeShippingMax,
         waitlisted: waitlistNames,
-        wa: waLink(buildMessage(snapshot, cartTotal(snapshot), form, res.code, res.freeShippingMax)),
+        wa: waLink(buildMessage(snapshot, cartTotal(snapshot), { ...form, tonight }, res.code, res.freeShippingMax)),
       });
       clearCart();
     });
@@ -372,6 +413,16 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
     if (v && isSunday(v)) {
       setDateError("Hari Minggu libur, tidak ada pengiriman. Pilih Senin–Sabtu.");
       setForm((f) => ({ ...f, date: "" }));
+      return;
+    }
+    const n = jakartaNow();
+    if (v && isLateSameDay(v, n) && !(form.ship === "instan" && form.tonight)) {
+      setDateError(
+        form.ship === "instan"
+          ? `Lewat jam ${SAME_DAY_CLOSE_LABEL}, pengiriman hari ini sudah tutup. Pilih besok, atau centang “kirim malam ini” di atas.`
+          : `Lewat jam ${SAME_DAY_CLOSE_LABEL}, pengiriman hari ini sudah tutup. Pilih besok atau tanggal lain.`,
+      );
+      setForm((f) => ({ ...f, date: nextDeliveryDate(n.date) }));
       return;
     }
     setDateError(null);
@@ -608,21 +659,32 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
             <Field label="Alamat pengiriman *">
               <textarea value={form.address} onChange={set("address")} rows={3} autoComplete="street-address" className={input} />
             </Field>
-            <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} instantRates={instantRates} jatimEligible={jatimEligible} />
+            <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} instantRates={instantRates} jatimEligible={jatimEligible} now={now} />
             <div className="grid grid-cols-1 gap-x-5 md:grid-cols-2">
               <Field
                 label="Tanggal kirim"
                 hint={
-                  form.date
+                  lateTonight
+                    ? "Hari ini, malam. Admin cek dulu via WhatsApp apakah bisa dikirim."
+                    : closedToday && now && !isSunday(now.date)
+                      ? `Lewat jam ${SAME_DAY_CLOSE_LABEL}, pesanan dikirim mulai besok. Minggu libur.`
+                      : form.date
                     ? "Minggu libur, tidak ada pengiriman."
                     : instant
                       ? "Kosong = secepatnya; waktu kirim dikonfirmasi admin. Minggu libur."
                       : jatim
-                        ? "Kirim hari ini → tiba malam / pagi besok. Minggu libur."
+                        ? `Pesan sebelum ${SAME_DAY_CLOSE_LABEL} → kirim hari ini, tiba malam / pagi besok. Minggu libur.`
                         : "Kosong = dikirim secepatnya (hari ini kalau kloter masih buka). Minggu libur."
                 }
               >
-                <input type="date" value={form.date} onChange={setDate} min={today()} className={input} />
+                <input
+                  type="date"
+                  value={form.date}
+                  onChange={setDate}
+                  min={now && !lateTonight ? firstShipDate(now) : today()}
+                  disabled={lateTonight}
+                  className={input}
+                />
                 {dateError && (
                   <span role="alert" className="mt-1 flex items-center gap-1 text-xs font-semibold text-plum-700">
                     <CalendarX className="h-3.5 w-3.5" />
@@ -696,6 +758,17 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                       />
                       Saya mengerti pesanan ini masuk waiting list dan belum tentu kebagian.
                     </label>
+                  </div>
+                );
+              }
+              if (lateTonight) {
+                return (
+                  <div className="mt-4 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50" role="status">
+                    <p className="font-semibold">Kirim malam ini: konfirmasi admin dulu</p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      Pesanan setelah jam {SAME_DAY_CLOSE_LABEL} biasanya dikirim besok. Admin cek dulu via WhatsApp apakah bisa dikirim malam
+                      ini. <b>Belum perlu bayar</b> — pembayaran setelah admin konfirmasi, tidak bisa QRIS langsung.
+                    </p>
                   </div>
                 );
               }
@@ -1199,6 +1272,12 @@ function OrderPlaced({ done }: { done: Done }) {
         {done.customerStatus === "existing" ? "Terima kasih sudah belanja lagi! " : "Terima kasih! "}
         Satu langkah lagi: kirim pesanan ini ke WhatsApp admin supaya ongkir & pembayaran bisa dikonfirmasi.
       </p>
+      {done.tonight ? (
+        <p className="mt-4 rounded-2xl bg-sun-300/25 px-4 py-2.5 text-left text-sm text-ink ring-1 ring-sun-400/50">
+          <b>Minta kirim malam ini.</b> Kirim pesanan ini ke WhatsApp admin dulu ya. Admin cek apakah bisa dikirim malam ini; kalau tidak
+          bisa, pesanan dikirim {dayLabel(done.tonight)}. Kakak belum perlu bayar sampai admin konfirmasi.
+        </p>
+      ) : null}
       {done.waitlisted.length > 0 ? (
         <p className="mt-4 rounded-2xl bg-sun-300/25 px-4 py-2.5 text-left text-sm text-ink ring-1 ring-sun-400/50">
           <b>Pesanan ini masuk waiting list.</b> Kuota {done.waitlisted.join(", ")} untuk tanggal kirim ini sudah penuh. Kakak belum
@@ -1266,10 +1345,6 @@ function today() {
   return jakartaNow().date;
 }
 
-/** Instant delivery with no date picked: today, or Monday when today is Sunday. */
-function instantDate() {
-  return isSunday(today()) ? nextDeliveryDate() : today();
-}
 
 /** Healthila courier (scheduled runs) or instant via an ojol app. */
 function ShipPicker({
@@ -1277,12 +1352,16 @@ function ShipPicker({
   onChange,
   instantRates,
   jatimEligible,
+  now,
 }: {
   form: Form;
   onChange: (patch: Partial<Form>) => void;
   instantRates: ReturnType<typeof useInstantRates>;
   jatimEligible: boolean;
+  now: ReturnType<typeof jakartaNow> | null;
 }) {
+  // After 17.00 (not Sunday): instant can still be asked for tonight, as a request to admin.
+  const lateInstant = form.ship === "instan" && now != null && sameDayClosed(now) && !isSunday(now.date);
   const opt = (on: boolean) =>
     `flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left ring-1 ${on ? "bg-leaf-50 ring-leaf-500" : "ring-leaf-100 hover:ring-leaf-200"}`;
   return (
@@ -1300,7 +1379,7 @@ function ShipPicker({
           <Bike className="mt-0.5 h-4 w-4 shrink-0 text-leaf-700" />
           <span>
             <span className="block text-sm font-semibold text-ink">Instan via ojol — lebih cepat</span>
-            <span className="block text-xs text-muted">Live quote GoSend, GrabExpress, Paxel, Borzo dkk via Biteship. Bayar QRIS langsung setelah pilih kurir.</span>
+            <span className="block text-xs text-muted">Live quote GoSend, GrabExpress, Paxel, Borzo dkk via Biteship. Bayar QRIS langsung setelah pilih kurir. Pesan sebelum {SAME_DAY_CLOSE_LABEL} untuk dikirim hari ini.</span>
           </span>
         </button>
         {jatimEligible && (
@@ -1314,6 +1393,27 @@ function ShipPicker({
         )}
       </div>
       {form.ship === "instan" && <InstantRatesPicker form={form} onChange={onChange} state={instantRates} />}
+      {lateInstant && now && (
+        <div className="mt-3 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50">
+          <p className="font-semibold">
+            Sudah lewat jam {SAME_DAY_CLOSE_LABEL}, pesanan dikirim {dayLabel(nextDeliveryDate(now.date))}.
+          </p>
+          <label className="mt-2 flex items-start gap-2 text-xs font-medium text-ink">
+            <input
+              type="checkbox"
+              checked={form.tonight}
+              onChange={(e) =>
+                onChange({ tonight: e.target.checked, date: e.target.checked ? now.date : nextDeliveryDate(now.date) })
+              }
+              className="mt-0.5 h-4 w-4 accent-leaf-700"
+            />
+            <span>
+              Saya butuh dikirim malam ini. Admin cek dulu via WhatsApp apakah bisa; bayar setelah admin konfirmasi (tidak bisa QRIS
+              langsung).
+            </span>
+          </label>
+        </div>
+      )}
     </div>
   );
 }
@@ -1492,6 +1592,7 @@ function buildMessage(items: CartItem[], total: number, f: Form, code: string | 
     f.date
       ? `Tanggal kirim: ${new Date(f.date + "T00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`
       : null,
+    f.ship === "instan" && f.tonight ? "⚠️ Minta dikirim MALAM INI (pesan setelah jam 17.00) — mohon dicek apakah bisa." : null,
     f.ship === "kurir" && f.slot ? `Jam antar: ${f.slot === 1 ? "Pagi" : f.slot === 2 ? "Siang" : "Sore"}` : null,
     f.notes.trim() ? `Catatan: ${f.notes.trim()}` : null,
     "",
