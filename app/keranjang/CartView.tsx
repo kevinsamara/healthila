@@ -1,5 +1,6 @@
 "use client";
 
+import ShareLocation, { gpsNote, type BuyerGps } from "./ShareLocation";
 import { Hila } from "@/components/Hila";
 import Image from "next/image";
 import Link from "next/link";
@@ -115,6 +116,8 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
     if (sameDayClosed(now) && form.date === now.date && !asksTonight) setForm((f) => ({ ...f, date: nextDeliveryDate(now.date) }));
   }, [now, form.ship, form.tonight, form.date]);
   const [error, setError] = useState<string | null>(null);
+  // Lokasi GPS pembeli (opsional) supaya kurir tidak menebak dari alamat teks.
+  const [buyerGps, setBuyerGps] = useState<BuyerGps | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [pending, startTransition] = useTransition();
@@ -336,14 +339,15 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
         payment: payQris && !tonight ? "qris" : null,
         voucher: appliedVoucher?.code ?? null,
         referralCode: referral,
-        notes: orderNotes(snapshot, form.notes, instant ? form.instantRate : null, jatim, waitlistNames),
+        notes: orderNotes(snapshot, form.notes, instant ? form.instantRate : null, jatim, waitlistNames, gpsNote(buyerGps)),
         key: orderKey.current!,
         deliveryMode,
         instantShippingFee: instant ? form.instantRate?.price ?? null : null,
         shippingCity: dest?.city ?? null,
         shippingProvince: dest?.province ?? null,
-        shippingLat: dest?.lat ?? null,
-        shippingLng: dest?.lng ?? null,
+        // Lokasi GPS pembeli lebih akurat daripada tebakan alamat teks.
+        shippingLat: buyerGps?.lat ?? dest?.lat ?? null,
+        shippingLng: buyerGps?.lng ?? dest?.lng ?? null,
         // Tebus Murah lines (isRedeem) skip placeOrder: price di DB bukan
         // tebus price. Mereka di-append terpisah pakai web_redeem_add_to_order
         // setelah order terbuat (lihat applyRedeemBatch di bawah).
@@ -656,9 +660,10 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                 </div>
               </div>
             )}
-            <Field label="Alamat pengiriman *">
+            <Field label="Alamat pengiriman *" hint="Tulis lengkap: jalan atau perumahan, nomor atau blok, kelurahan dan kecamatan.">
               <textarea value={form.address} onChange={set("address")} rows={3} autoComplete="street-address" className={input} />
             </Field>
+            <ShareLocation value={buyerGps} onChange={setBuyerGps} guess={dest ? { lat: dest.lat, lng: dest.lng } : null} />
             <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} instantRates={instantRates} jatimEligible={jatimEligible} now={now} />
             <div className="grid grid-cols-1 gap-x-5 md:grid-cols-2">
               <Field
@@ -1603,8 +1608,9 @@ function buildMessage(items: CartItem[], total: number, f: Form, code: string | 
 }
 
 /** Order-level note for the CRM: buyer note plus per-item requests plus instant quote snapshot plus jatim flat marker. */
-function orderNotes(items: CartItem[], buyerNote: string, instantRate?: InstantRateOption | null, jatim = false, waitlist: string[] = []) {
+function orderNotes(items: CartItem[], buyerNote: string, instantRate?: InstantRateOption | null, jatim = false, waitlist: string[] = [], gpsLine: string | null = null) {
   const parts = [
+    gpsLine,
     waitlist.length ? `WAITING LIST (kuota PO penuh): ${waitlist.join(", ")}. Pembeli sudah diberi tahu, belum bayar.` : null,
     buyerNote.trim(),
     instantRate
