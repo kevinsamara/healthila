@@ -6,7 +6,7 @@ import { ProductCard } from "@/components/ProductCard";
 import { OtherOccasions } from "@/components/OtherOccasions";
 import { WhatsAppIcon } from "@/components/WhatsAppFab";
 import { getProducts } from "@/lib/catalog";
-import { occasionPage, OCCASION_PAGES } from "@/lib/occasion-pages";
+import { daysUntil, occasionPage, OCCASION_PAGES } from "@/lib/occasion-pages";
 import { waLink } from "@/lib/site";
 import { ShoppingBasket } from "lucide-react";
 import { NatalLanding } from "@/components/natal/NatalLanding";
@@ -105,7 +105,7 @@ export default async function OccasionLanding({ params }: PageProps<"/hampers/[m
           </p>
         </section>
 
-        <OtherOccasions current={page.key} />
+        <OtherOccasions current={page.key} parcels={parcels} />
       </div>
 
       <FaqJsonLd tips={page.tips} />
@@ -123,11 +123,4 @@ function FaqJsonLd({ tips }: { tips: { q: string; a: string }[] }) {
       }}
     />
   );
-}
-
-/** Whole days from today (Jakarta) to `date`. */
-function daysUntil(date: string) {
-  const today = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" }));
-  today.setHours(0, 0, 0, 0);
-  return Math.round((new Date(date + "T00:00:00").getTime() - today.getTime()) / 86_400_000);
 }

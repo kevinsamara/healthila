@@ -121,3 +121,10 @@ export const OCCASION_PAGES: OccasionPage[] = [
 ];
 
 export const occasionPage = (key: string) => OCCASION_PAGES.find((p) => p.key === key) ?? null;
+
+/** Whole days from today (Jakarta) to `date` (YYYY-MM-DD). */
+export function daysUntil(date: string) {
+  const today = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" }));
+  today.setHours(0, 0, 0, 0);
+  return Math.round((new Date(date + "T00:00:00").getTime() - today.getTime()) / 86_400_000);
+}

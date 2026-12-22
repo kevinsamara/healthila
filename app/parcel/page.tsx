@@ -34,7 +34,7 @@ export default async function ParcelPage({ searchParams }: PageProps<"/parcel">)
             <ParcelPromises />
             <TrustedPartners />
             <div className="mx-auto max-w-7xl px-4">
-              <OtherOccasions />
+              <OtherOccasions parcels={parcels} />
             </div>
           </>
         ),

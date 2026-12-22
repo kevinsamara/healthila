@@ -203,7 +203,7 @@ export function NatalLanding({
             .
           </p>
         </section>
-        <OtherOccasions current={page.key} />
+        <OtherOccasions current={page.key} parcels={parcels} />
       </div>
     </>
   );
