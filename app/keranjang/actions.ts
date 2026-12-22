@@ -421,3 +421,26 @@ export async function checkPreorderQuota(
     return [];
   }
 }
+
+export type CheckoutAddressCheck = {
+  needsConfirm: boolean;
+  reasons: string[];
+  candidates: { name: string; address: string; lat: number; lng: number }[];
+};
+
+/**
+ * Cek alamat sebelum pesanan dibuat: rancu, kurang lengkap, tidak dikenal
+ * Google, atau nama tempatnya ada di beberapa lokasi. Gagal → null (checkout
+ * tetap jalan).
+ */
+export async function checkCheckoutAddress(address: string): Promise<CheckoutAddressCheck | null> {
+  const a = String(address ?? "").trim().slice(0, 300);
+  if (a.length < 5) return null;
+  try {
+    const { checkAddress } = await import("@/lib/address-check");
+    const r = await checkAddress(a);
+    return { needsConfirm: r.needsConfirm, reasons: r.reasons, candidates: r.candidates };
+  } catch {
+    return null;
+  }
+}
