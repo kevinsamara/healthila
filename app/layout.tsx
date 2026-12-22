@@ -12,6 +12,7 @@ import { Analytics } from "@/components/Analytics";
 import { HideOnSaas } from "@/components/HideOnSaas";
 import { InstallCatcher, InstallPrompt } from "@/components/InstallApp";
 import { site } from "@/lib/site";
+import { ReferralCapture } from "@/components/ReferralCapture";
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
@@ -74,6 +75,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <HideOnSaas><WhatsAppFab /></HideOnSaas>
         <HideOnSaas><CsWidget /></HideOnSaas>
         <HideOnSaas><LoginPrompt /></HideOnSaas>
+        <ReferralCapture />
         <HideOnSaas><BundlePopupLoader /></HideOnSaas>
         <HideOnSaas><InstallPrompt /></HideOnSaas>
         <HideOnSaas><StoreJsonLd /></HideOnSaas>
