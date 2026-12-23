@@ -9,6 +9,10 @@ export type QrisPayment = {
   deliveries?: number;
   subtotal: number;
   shipping: number;
+  /** CRM 0221+: subsidi ongkir, total diskon (voucher + kode unik), penanda kode unik sebagai diskon. */
+  shipping_subsidy?: number;
+  discount?: number;
+  code_in_discount?: boolean | null;
   unique_code: number;
   amount: number;
   expires_at: string;
@@ -26,6 +30,8 @@ export type BayarDetail = {
   shipping: number;
   discount: number;
   total: number;
+  shipping_subsidy?: number;
+  code_in_discount?: boolean | null;
   unique_code: number;
   amount: number;
   expires_at: string;
@@ -58,6 +64,7 @@ export async function getBayarDetail(code: string, key: string | null): Promise<
       ...d,
       subtotal: Number(d.subtotal),
       shipping: Number(d.shipping),
+      shipping_subsidy: Number(d.shipping_subsidy ?? 0),
       discount: Number(d.discount),
       total: Number(d.total),
       amount: Number(d.amount),
@@ -92,7 +99,10 @@ export async function getQrisPayment(code: string, key: string | null): Promise<
       p_key: key && key.length <= 64 ? key : null,
       p_session_token: await sessionToken(),
     });
-    return p ? { ...p, subtotal: Number(p.subtotal), shipping: Number(p.shipping), amount: Number(p.amount) } : null;
+    return p ? {
+      ...p, subtotal: Number(p.subtotal), shipping: Number(p.shipping), amount: Number(p.amount),
+      shipping_subsidy: Number(p.shipping_subsidy ?? 0), discount: Number(p.discount ?? 0),
+    } : null;
   } catch {
     return null;
   }
