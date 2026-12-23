@@ -6,6 +6,7 @@ import { WhatsAppIcon } from "@/components/WhatsAppFab";
 import { rupiah } from "@/lib/format";
 import { getBayarDetail, getQrisPayment, isSubscriptionCode } from "@/lib/payment";
 import { qrisWithAmount, qrSvg } from "@/lib/qris";
+import { payLines } from "@/lib/pay-lines";
 import { waLink } from "@/lib/site";
 import { Countdown, CopyAmount, ProofUpload } from "./PaymentClient";
 import { VoucherForm } from "./VoucherForm";
@@ -140,13 +141,16 @@ export default async function BayarPage({ params, searchParams }: PageProps<"/ba
         {/* Totals + voucher */}
         <div className="rounded-2xl bg-white p-4 ring-1 ring-leaf-100">
           <dl className="space-y-1.5 text-sm">
-            <Line k="Subtotal" v={rupiah(subtotal)} />
-            {shipping > 0 && <Line k="Ongkir" v={rupiah(shipping)} />}
-            {discount > 0 && <Line k="Diskon" v={`−${rupiah(discount)}`} className="text-leaf-700" />}
-            {detail?.applied_vouchers?.map((v) => (
-              <Line key={v.code} k={`Voucher ${v.code}`} v={`−${rupiah(v.discount)}`} className="text-leaf-700" />
+            {payLines({
+              subtotal, shipping, discount,
+              shippingSubsidy: detail?.shipping_subsidy ?? 0,
+              uniqueCode: Number(pay.unique_code ?? 0),
+              codeInDiscount: detail?.code_in_discount,
+              vouchers: (detail?.applied_vouchers ?? []).map((v) => ({ code: v.code, discount: Number(v.discount) })),
+            }).map((l) => (
+              <Line key={l.label} k={l.label} v={`${l.sign === "−" ? "−" : l.label === "Subtotal" ? "" : "+"}${rupiah(l.amount)}`}
+                className={l.label === "Kode unik" ? "text-muted" : l.sign === "−" ? "text-leaf-700" : undefined} />
             ))}
-            <Line k="Kode unik" v={`+${rupiah(pay.unique_code)}`} className="text-muted" />
             <div className="my-2 border-t border-leaf-100" />
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-semibold text-ink">Total bayar</span>
@@ -197,7 +201,14 @@ export default async function BayarPage({ params, searchParams }: PageProps<"/ba
       <dl className="mx-auto mt-2 max-w-xs space-y-0.5 text-xs text-muted">
         <Line k={sub ? "Jus (setelah diskon langganan)" : "Belanja"} v={rupiah(pay.subtotal)} />
         <Line k={sub && pay.deliveries ? `Ongkir ${pay.deliveries}× kirim` : "Ongkir"} v={pay.shipping ? rupiah(pay.shipping) : "Gratis"} />
-        <Line k="Kode unik" v={`+${rupiah(pay.unique_code)}`} />
+        {Number(pay.discount ?? 0) > 0 && (() => {
+          const code = Number(pay.unique_code ?? 0);
+          const inDisc = pay.code_in_discount ?? false;
+          const disc = Number(pay.discount) - (inDisc ? code : 0);
+          return disc > 0 ? <Line k="Diskon & voucher" v={`−${rupiah(disc)}`} /> : null;
+        })()}
+        {Number(pay.shipping_subsidy ?? 0) > 0 && <Line k="Subsidi ongkir" v={`−${rupiah(Number(pay.shipping_subsidy))}`} />}
+        <Line k="Kode unik" v={`${pay.code_in_discount ? "−" : "+"}${rupiah(pay.unique_code)}`} />
       </dl>
 
       {pay.status === "awaiting" && <Countdown until={pay.expires_at} />}
