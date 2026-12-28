@@ -15,7 +15,8 @@ export default async function LacakPage({ params }: PageProps<"/lacak/[code]">) 
   const { code } = await params;
   if (!isTrackCode(code)) return <Shell><p className="text-center text-muted">Link lacak tidak dikenal.</p></Shell>;
   const data = await loadTrack(code).catch(() => null);
-  if (!data || data.state === "perlu_login") redirect(`/masuk?next=${encodeURIComponent(`/lacak/${code}`)}`);
+  if (!data) return <Shell><p className="text-center text-muted">Posisi kurir belum bisa dimuat. Coba buka lagi sebentar lagi.</p></Shell>;
+  if (data.state === "perlu_login") redirect(`/masuk?next=${encodeURIComponent(`/lacak/${code}`)}`);
   if (data.state === "tidak_dikenal") return <Shell><p className="text-center text-muted">Link lacak tidak dikenal.</p></Shell>;
   if (data.state === "bukan_pemilik") {
     return (
