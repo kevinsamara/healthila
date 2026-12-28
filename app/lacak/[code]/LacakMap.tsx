@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { TrackData } from "@/lib/tracking/track";
 import { WazeMap, type WazeRoute } from "@/lib/tracking/WazeMap";
 
@@ -11,6 +11,9 @@ import { WazeMap, type WazeRoute } from "@/lib/tracking/WazeMap";
  */
 
 const REFRESH_MS = 10_000;
+const noop = () => () => {};
+/** HP (layar sempit) langsung membuka peta layar penuh. */
+const isNarrow = () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
 
 function agoText(iso: string, now: number): string {
   const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
@@ -29,6 +32,10 @@ export function LacakMap({ code, initial }: { code: string; initial: TrackData }
   const [route, setRoute] = useState<WazeRoute | null>(null);
   const [err, setErr] = useState("");
   const [now, setNow] = useState(() => Date.now());
+  // Peta baru digambar di browser (layar penuh memakai portal ke <body>).
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
+  const [full, setFull] = useState<boolean | null>(null);
+  const fullscreen = full ?? (mounted && isNarrow());
 
   const load = useCallback(async () => {
     try {
@@ -57,6 +64,11 @@ export function LacakMap({ code, initial }: { code: string; initial: TrackData }
   const courier = useMemo(() => data.last ? { ...data.last, label: "Kurir Healthila" } : null, [data.last]);
   const target = data.destKind === "toko" ? data.store ?? null : data.dest ?? null;
   const uji = data.code === "UJI";
+  const statusText = data.last
+    ? data.last.stale
+      ? `Sinyal kurir terakhir ${agoText(data.last.at, now)}. Posisi bisa belum terbaru.`
+      : `Kurir Healthila sedang mengantar · posisi diperbarui ${agoText(data.last.at, now)}`
+    : "Kurir sudah berangkat. Menunggu posisi pertama dari HP kurir…";
 
   return (
     <div className="mx-auto max-w-2xl px-3 py-5">
@@ -87,14 +99,23 @@ export function LacakMap({ code, initial }: { code: string; initial: TrackData }
 
       {data.state === "diantar" && (
         <>
-          <p className="mb-2 text-sm text-muted">
-            {data.last
-              ? data.last.stale
-                ? `Sinyal kurir terakhir ${agoText(data.last.at, now)}. Posisi bisa belum terbaru.`
-                : `Kurir Healthila sedang mengantar · posisi diperbarui ${agoText(data.last.at, now)}`
-              : "Kurir sudah berangkat. Menunggu posisi pertama dari HP kurir…"}
-          </p>
-          {courier && <WazeMap courier={courier} dest={target} destLabel={uji ? "Toko Healthila" : "Alamatmu"} route={route} />}
+          <p className="mb-2 text-sm text-muted">{statusText}</p>
+          {courier && mounted && (
+            <>
+              {!fullscreen && (
+                <button onClick={() => setFull(true)} className="mb-2 rounded-full bg-leaf-700 px-4 py-2 text-sm font-bold text-white">
+                  ⛶ Buka layar penuh
+                </button>
+              )}
+              <WazeMap
+                key={fullscreen ? "penuh" : "biasa"}
+                courier={courier} dest={target} destLabel={uji ? "Toko Healthila" : "Alamatmu"} route={route}
+                fullscreen={fullscreen}
+                onExit={fullscreen ? () => setFull(false) : undefined}
+                topInfo={fullscreen ? statusText : undefined}
+              />
+            </>
+          )}
           <p className="mt-2 text-xs text-muted">
             Waktu tiba adalah perkiraan. Kurir bisa mengantar beberapa pesanan dalam satu perjalanan, jadi rutenya mungkin mampir ke alamat lain dulu.
           </p>

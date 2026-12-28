@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { GeoJSONSource, Map as MlMap, Marker as MlMarker } from "maplibre-gl";
 import { bearingDeg, haversineKm } from "./geo";
@@ -22,13 +23,17 @@ const STYLE = "https://tiles.openfreemap.org/styles/liberty";
 function lerp(a: number, b: number, k: number) { return a + (b - a) * k; }
 function lerpAngle(a: number, b: number, k: number) { const d = ((b - a + 540) % 360) - 180; return (a + d * k + 360) % 360; }
 
-export function WazeMap({ courier, dest, destLabel, route, height = "70vh", onExit }: {
+export function WazeMap({ courier, dest, destLabel, route, height = "70vh", onExit, fullscreen = false, topInfo }: {
   courier: WazeCourier | null;
   dest: Pt | null;
   destLabel?: string;
   route: WazeRoute | null;
   height?: string;
   onExit?: () => void;
+  /** Layar penuh (100dvh, di atas semua elemen halaman), untuk HP. */
+  fullscreen?: boolean;
+  /** Keterangan kecil di atas peta (mis. status kurir). */
+  topInfo?: React.ReactNode;
 }) {
   const el = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MlMap | null>(null);
@@ -85,20 +90,23 @@ export function WazeMap({ courier, dest, destLabel, route, height = "70vh", onEx
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Tujuan
+  // Tujuan: pin kecil dengan label di samping (tidak menutupi motor).
+  const near = !!courier && !!dest && haversineKm(courier, dest) * 1000 < 120;
   useEffect(() => {
     const map = mapRef.current, lib = libRef.current;
     if (!ready || !map || !lib || !dest) return;
     if (!destRef.current) {
       const d = document.createElement("div");
-      d.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center">
-        <div style="background:#7a1f6a;color:#fff;font:700 12px system-ui;padding:5px 9px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.3);white-space:nowrap">${(destLabel ?? "Tujuan").replace(/[&<>"]/g, "")}</div>
-        <div style="width:3px;height:14px;background:#7a1f6a"></div>
-        <div style="width:14px;height:14px;border-radius:50%;background:#7a1f6a;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div></div>`;
-      destRef.current = new lib.Marker({ element: d, anchor: "bottom", pitchAlignment: "viewport", rotationAlignment: "viewport" })
+      d.style.zIndex = "1";
+      destRef.current = new lib.Marker({ element: d, anchor: "center", pitchAlignment: "viewport", rotationAlignment: "viewport" })
         .setLngLat([dest.lng, dest.lat]).addTo(map);
     } else destRef.current.setLngLat([dest.lng, dest.lat]);
-  }, [ready, dest, destLabel]);
+    const label = (destLabel ?? "Tujuan").replace(/[&<>"]/g, "");
+    destRef.current.getElement().innerHTML = `<div style="position:relative;width:18px;height:18px">
+      <div style="width:18px;height:18px;border-radius:50%;background:#7a1f6a;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>
+      ${near ? "" : `<div style="position:absolute;left:24px;top:-4px;background:#7a1f6a;color:#fff;font:700 12px system-ui;padding:4px 9px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.3);white-space:nowrap">${label}</div>`}
+    </div>`;
+  }, [ready, dest, destLabel, near]);
 
   // Rute
   useEffect(() => {
@@ -121,6 +129,7 @@ export function WazeMap({ courier, dest, destLabel, route, height = "70vh", onEx
     const moving = !courier.stale && (courier.speed == null || courier.speed > 0.7);
     if (!motoRef.current) {
       const m = document.createElement("div");
+      m.style.zIndex = "2";
       motoRef.current = new lib.Marker({ element: m, anchor: "bottom", pitchAlignment: "viewport", rotationAlignment: "viewport" })
         .setLngLat([to.lng, to.lat]).addTo(map);
     }
@@ -143,6 +152,15 @@ export function WazeMap({ courier, dest, destLabel, route, height = "70vh", onEx
     return () => cancelAnimationFrame(raf);
   }, [ready, courier]);
 
+  useEffect(() => { const t = setTimeout(() => mapRef.current?.resize(), 60); return () => clearTimeout(t); }, [fullscreen, ready]);
+  // Layar penuh: halaman di belakang tidak ikut tergulir.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [fullscreen]);
+
   function recenter() {
     setFollow(true);
     const map = mapRef.current, p = posRef.current;
@@ -164,18 +182,25 @@ export function WazeMap({ courier, dest, destLabel, route, height = "70vh", onEx
   const min = route?.seconds != null ? Math.max(1, Math.round(route.seconds / 60)) : km != null ? Math.max(1, Math.ceil((km / 24) * 60)) : null;
   const eta = min != null && courier?.at ? new Date(new Date(courier.at).getTime() + min * 60_000).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }) : null;
 
-  return (
-    <div style={{ position: "relative", height, minHeight: 360, borderRadius: 18, overflow: "hidden", background: "#e9eef2" }}>
+  const safeTop = fullscreen ? "calc(12px + env(safe-area-inset-top))" : "12px";
+  const safeBottom = fullscreen ? "calc(14px + env(safe-area-inset-bottom))" : "14px";
+  const body = (
+    <div style={fullscreen
+      ? { position: "fixed", inset: 0, height: "100dvh", width: "100vw", zIndex: 2147483000, background: "#e9eef2", overflow: "hidden" }
+      : { position: "relative", height, minHeight: 360, borderRadius: 18, overflow: "hidden", background: "#e9eef2" }}>
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
-      {onExit && (
-        <button onClick={onExit} style={btn({ top: 12, left: 12 })}>✕ Tutup</button>
-      )}
-      <div style={{ position: "absolute", top: 12, right: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-        {!follow && <button onClick={recenter} style={btn({})}>🛵 Ikuti kurir</button>}
-        <button onClick={overview} style={btn({})}>🗺️ Lihat semua</button>
+      <div style={{ position: "absolute", top: safeTop, left: 12, right: 12, display: "flex", alignItems: "flex-start", gap: 8, pointerEvents: "none" }}>
+        {onExit && <button onClick={onExit} style={{ ...btn(), pointerEvents: "auto" }}>✕ Tutup</button>}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {topInfo && <div style={{ background: "rgba(255,255,255,.95)", color: "#14281d", borderRadius: 14, padding: "8px 12px", fontSize: 13, boxShadow: "0 2px 8px rgba(0,0,0,.2)", pointerEvents: "auto" }}>{topInfo}</div>}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, pointerEvents: "auto" }}>
+          {!follow && <button onClick={recenter} style={btn()}>🛵 Ikuti</button>}
+          <button onClick={overview} style={btn()}>🗺️ Semua</button>
+        </div>
       </div>
       {min != null && km != null && dest && (
-        <div style={{ position: "absolute", left: 12, right: 12, bottom: 14, background: "#ffffff", borderRadius: 18, padding: "12px 16px",
+        <div style={{ position: "absolute", left: 12, right: 12, bottom: safeBottom, background: "#ffffff", borderRadius: 18, padding: "12px 16px",
           boxShadow: "0 6px 18px rgba(0,0,0,.22)", display: "flex", alignItems: "center", gap: 14, color: "#14281d" }}>
           <div style={{ background: "#2fb3ff", color: "#fff", borderRadius: 14, padding: "8px 12px", textAlign: "center", minWidth: 74 }}>
             <div style={{ fontSize: 24, fontWeight: 900, lineHeight: 1 }}>{min <= 2 ? "≤2" : min}</div>
@@ -192,9 +217,10 @@ export function WazeMap({ courier, dest, destLabel, route, height = "70vh", onEx
       )}
     </div>
   );
+  return fullscreen && typeof document !== "undefined" ? createPortal(body, document.body) : body;
 }
 
-function btn(pos: React.CSSProperties): React.CSSProperties {
-  return { position: Object.keys(pos).length ? "absolute" : "static", ...pos, background: "#fff", color: "#14281d", border: "none", borderRadius: 999,
+function btn(): React.CSSProperties {
+  return { background: "#fff", color: "#14281d", border: "none", borderRadius: 999,
     padding: "9px 14px", fontWeight: 700, fontSize: 13, boxShadow: "0 2px 8px rgba(0,0,0,.25)", cursor: "pointer" };
 }
