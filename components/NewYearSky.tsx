@@ -12,6 +12,7 @@ const COLORS = ["#f3c969", "#ffd166", "#ff4d5e", "#ff8ad8", "#ffffff", "#b5f60a"
 
 type Spark = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number };
 type Rocket = { x: number; y: number; vy: number; burstAt: number; color: string; trail: [number, number][] };
+type Flash = { x: number; y: number; life: number; color: string };
 type Fruit = { img: HTMLImageElement; x: number; y: number; vx: number; vy: number; rot: number; vr: number; size: number };
 
 /**
@@ -60,30 +61,34 @@ export function NewYearSky({ active }: { active: boolean }) {
     const rockets: Rocket[] = [];
     const sparks: Spark[] = [];
     const fruits: Fruit[] = [];
+    const flashes: Flash[] = [];
     const rand = (a: number, b: number) => a + Math.random() * (b - a);
     const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
     const launch = () => {
-      // Desktop rockets favour the right half so the copy on the left stays calm.
-      const x = small ? rand(0.1, 0.9) * w : rand(0.35, 0.97) * w;
-      rockets.push({ x, y: h + 10, vy: -rand(h * 0.95, h * 1.25), burstAt: rand(0.12, 0.42) * h, color: pick(COLORS), trail: [] });
+      // Over the photos, or high above the copy, so headings and buttons stay readable.
+      const high = small || Math.random() < 0.25;
+      const x = small ? rand(0.08, 0.92) * w : high ? rand(0.04, 0.42) * w : rand(0.5, 0.97) * w;
+      const burstAt = (high ? rand(0.06, 0.2) : rand(0.12, 0.45)) * h;
+      rockets.push({ x, y: h + 10, vy: -rand(h * 1.05, h * 1.3), burstAt, color: pick(COLORS), trail: [] });
     };
     const burst = (r: Rocket) => {
-      const n = small ? 34 : 60;
-      const speed = rand(h * 0.22, h * 0.36);
+      const n = small ? 44 : 80;
+      const speed = rand(h * 0.26, h * 0.42);
+      flashes.push({ x: r.x, y: r.y, life: 0.35, color: r.color });
       const two = Math.random() < 0.4 ? pick(COLORS) : r.color;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + rand(-0.05, 0.05);
         const s = speed * rand(0.55, 1);
         const max = rand(1.1, 1.8);
-        sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: max, max, color: i % 2 ? two : r.color, size: rand(1.6, 2.8) });
+        sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: max, max, color: i % 2 ? two : r.color, size: rand(2, 3.4) });
       }
     };
     const toss = () => {
       const ready = images.filter((i) => i.complete && i.naturalWidth > 0);
       if (!ready.length) return;
       const fromLeft = Math.random() < 0.5;
-      const size = small ? rand(30, 46) : rand(44, 72);
+      const size = small ? rand(38, 56) : rand(56, 88);
       fruits.push({
         img: pick(ready),
         x: fromLeft ? rand(-0.05, 0.25) * w : rand(0.75, 1.05) * w,
@@ -117,7 +122,8 @@ export function NewYearSky({ active }: { active: boolean }) {
       nextFruit -= dt * 1000;
       if (nextFruit <= 0) {
         toss();
-        nextFruit = rand(small ? 1300 : 800, small ? 2200 : 1600);
+        if (!small && Math.random() < 0.35) toss();
+        nextFruit = rand(small ? 1000 : 700, small ? 1800 : 1300);
       }
 
       ctx.clearRect(0, 0, w, h);
@@ -139,6 +145,23 @@ export function NewYearSky({ active }: { active: boolean }) {
           burst(r);
           rockets.splice(i, 1);
         }
+      }
+
+      for (let i = flashes.length - 1; i >= 0; i--) {
+        const f = flashes[i];
+        f.life -= dt;
+        if (f.life <= 0) {
+          flashes.splice(i, 1);
+          continue;
+        }
+        const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, h * 0.12);
+        g.addColorStop(0, f.color);
+        g.addColorStop(1, "transparent");
+        ctx.globalAlpha = (f.life / 0.35) * 0.5;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, h * 0.12, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       for (let i = sparks.length - 1; i >= 0; i--) {
@@ -190,5 +213,5 @@ export function NewYearSky({ active }: { active: boolean }) {
     };
   }, [active]);
 
-  return <canvas ref={ref} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full motion-reduce:hidden" />;
+  return <canvas ref={ref} aria-hidden className="pointer-events-none absolute inset-0 z-10 h-full w-full motion-reduce:hidden" />;
 }

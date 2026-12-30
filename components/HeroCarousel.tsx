@@ -100,7 +100,7 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
             >
               <div className="pointer-events-none absolute -top-32 -left-24 h-96 w-96 rounded-full bg-white/5" />
               {s.snow && <Snow />}
-              {s.fireworks && <Fireworks active={si === index} />}
+              {s.fireworks && <Fireworks />}
               {s.model && <Ornaments />}
               <div
                 className={`relative mx-auto grid w-full max-w-7xl flex-1 items-center gap-10 px-4 pt-16 md:grid-cols-2 md:pt-24 ${
@@ -170,6 +170,7 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
                   </div>
                 )}
               </div>
+              {s.fireworks && <NewYearSky active={si === index} />}
             </div>
           );
         })}
@@ -352,10 +353,10 @@ const BURSTS: [number, number, number, string, number][] = [
 ];
 
 /**
- * Tahun Baru: a big faint "2027", live fireworks and flying fruits (NewYearSky),
- * and still bursts in their place for prefers-reduced-motion.
+ * Tahun Baru backdrop: a big faint "2027", plus still bursts for
+ * prefers-reduced-motion (NewYearSky animates over the slide otherwise).
  */
-function Fireworks({ active }: { active: boolean }) {
+function Fireworks() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       <span className="absolute -right-6 bottom-0 font-display text-[11rem] leading-none font-extrabold text-white/[0.06] select-none md:text-[22rem]">
@@ -381,7 +382,6 @@ function Fireworks({ active }: { active: boolean }) {
           })}
         </svg>
       ))}
-      <NewYearSky active={active} />
     </div>
   );
 }
