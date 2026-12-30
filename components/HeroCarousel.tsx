@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Snowflake } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { timeLeft } from "@/lib/new-year";
+import { NewYearSky } from "./NewYearSky";
 import { WhatsAppIcon } from "./WhatsAppFab";
 
 /** `href` overrides the product link (own slide photos from the CRM). */
@@ -99,7 +100,7 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
             >
               <div className="pointer-events-none absolute -top-32 -left-24 h-96 w-96 rounded-full bg-white/5" />
               {s.snow && <Snow />}
-              {s.fireworks && <Fireworks />}
+              {s.fireworks && <Fireworks active={si === index} />}
               {s.model && <Ornaments />}
               <div
                 className={`relative mx-auto grid w-full max-w-7xl flex-1 items-center gap-10 px-4 pt-16 md:grid-cols-2 md:pt-24 ${
@@ -350,8 +351,11 @@ const BURSTS: [number, number, number, string, number][] = [
   [38, 86, 70, "#ff8ad8", 1.4],
 ];
 
-/** Tahun Baru: twinkling fireworks and a big faint "2027" behind the slide. */
-function Fireworks() {
+/**
+ * Tahun Baru: a big faint "2027", live fireworks and flying fruits (NewYearSky),
+ * and still bursts in their place for prefers-reduced-motion.
+ */
+function Fireworks({ active }: { active: boolean }) {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       <span className="absolute -right-6 bottom-0 font-display text-[11rem] leading-none font-extrabold text-white/[0.06] select-none md:text-[22rem]">
@@ -363,7 +367,7 @@ function Fireworks() {
           viewBox="-50 -50 100 100"
           width={size}
           height={size}
-          className="hero-burst absolute hidden md:block"
+          className="absolute hidden opacity-40 motion-reduce:md:block"
           style={{ left: `${left}%`, top: `${top}%`, animationDelay: `${delay}s` }}
         >
           {Array.from({ length: 12 }, (_, i) => {
@@ -377,6 +381,7 @@ function Fireworks() {
           })}
         </svg>
       ))}
+      <NewYearSky active={active} />
     </div>
   );
 }
