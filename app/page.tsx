@@ -259,6 +259,7 @@ function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[
   return [...newYearSlides(available.filter((p) => nonNatal.some((n) => n.id === p.id)), nonNatal, bundles), ...base.filter((sl) => sl.key !== "natal")];
 }
 
+const PARCEL_FLOOR = 50_000;
 const NY_BG = "bg-gradient-to-br from-[#0b1736] via-[#1d2366] to-[#4a1450]";
 const NY_BADGE = "bg-[#f3c969] text-[#0b1736]";
 const NY_CTA = "bg-[#f3c969] text-[#0b1736] hover:bg-[#f8dc97]";
@@ -277,7 +278,8 @@ function newYearSlides(parcelProducts: Product[], parcelPhotos: HeroPhoto[], bun
       href: `/bundling/${b.slug}`,
       tag: { price: rupiah(b.bundle_price), was: bundleSaving(b) > 0 ? rupiah(b.regular_price) : undefined },
     }));
-  const prices = parcelProducts.map((p) => parcelStartPrice(p) ?? displayPrice(p).price).filter((n): n is number => n != null && n > 0);
+  // From Rp 50.000: cheaper "parcel" rows (e.g. a foam wrap at 15rb) are add-ons, not a gift parcel.
+  const prices = parcelProducts.map((p) => parcelStartPrice(p) ?? displayPrice(p).price).filter((n): n is number => n != null && n >= PARCEL_FLOOR);
   const from = prices.length ? Math.min(...prices) : null;
   const bestPct = Math.max(0, ...live.map((b) => (b.regular_price > 0 ? Math.round((bundleSaving(b) / b.regular_price) * 100) : 0)));
   const arrived = newYearArrived();
