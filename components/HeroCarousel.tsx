@@ -4,10 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { Snowflake } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { timeLeft } from "@/lib/new-year";
 import { WhatsAppIcon } from "./WhatsAppFab";
 
 /** `href` overrides the product link (own slide photos from the CRM). */
-export type HeroPhoto = { id: string; slug: string; name: string; photo: string; href?: string };
+export type HeroPhoto = { id: string; slug: string; name: string; photo: string; href?: string; tag?: { price: string; was?: string } };
 export type HeroSlide = {
   key: string;
   /** Background classes for the whole block. */
@@ -23,6 +24,10 @@ export type HeroSlide = {
   photos: HeroPhoto[];
   /** Falling-snow decoration (Natal). */
   snow?: boolean;
+  /** Live countdown to `at` (ISO); from then on the slide shows `done`'s copy instead. */
+  countdown?: { at: string; label: string; done: { badge: string; heading: string; text: string } };
+  /** Fireworks and a big "2027" behind the copy (Tahun Baru). */
+  fireworks?: boolean;
   /** Cut-out person (transparent PNG/WebP) standing on the slide's bottom edge; photos become small floating cards. */
   model?: { src: string; alt: string; width: number; height: number };
 };
@@ -41,6 +46,7 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
   const [paused, setPaused] = useState(false);
   const touchX = useRef<number | null>(null);
   const count = slides.length;
+  const now = useNow(slides.some((s) => s.countdown));
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- shuffle once after hydration
@@ -78,6 +84,10 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
       <div className="flex transition-transform duration-700 ease-out" style={{ transform: `translateX(-${index * 100}%)` }}>
         {slides.map((s, si) => {
           const photos = s.photos.slice(0, PER_SLIDE);
+          const at = s.countdown ? Date.parse(s.countdown.at) : null;
+          // Before hydration `now` is null: keep the copy the server rendered.
+          const done = at != null && now != null && now >= at;
+          const copy = done && s.countdown ? s.countdown.done : { badge: s.badge, heading: s.heading, text: s.text };
           return (
             <div
               key={s.key}
@@ -89,6 +99,7 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
             >
               <div className="pointer-events-none absolute -top-32 -left-24 h-96 w-96 rounded-full bg-white/5" />
               {s.snow && <Snow />}
+              {s.fireworks && <Fireworks />}
               {s.model && <Ornaments />}
               <div
                 className={`relative mx-auto grid w-full max-w-7xl flex-1 items-center gap-10 px-4 pt-16 md:grid-cols-2 md:pt-24 ${
@@ -96,9 +107,10 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
                 }`}
               >
                 <div className={s.model ? "md:pb-28" : undefined}>
-                  <p className={`inline-block rounded-full px-3 py-1 text-xs font-bold tracking-wide uppercase ${s.badgeClass}`}>{s.badge}</p>
-                  <h2 className="mt-5 text-5xl leading-[1.05] font-extrabold sm:text-7xl">{s.heading}</h2>
-                  <p className={`mt-5 max-w-md text-lg ${s.textClass}`}>{s.text}</p>
+                  <p className={`inline-block rounded-full px-3 py-1 text-xs font-bold tracking-wide uppercase ${s.badgeClass}`}>{copy.badge}</p>
+                  <h2 className="mt-5 text-5xl leading-[1.05] font-extrabold sm:text-7xl">{copy.heading}</h2>
+                  {copy.text && <p className={`mt-5 max-w-md text-lg ${s.textClass}`}>{copy.text}</p>}
+                  {s.countdown && at != null && !done && <Countdown at={at} now={now} label={s.countdown.label} />}
                   <div className="mt-8 flex flex-wrap gap-3">
                     <Link href={s.cta.href} className={`flex h-13 items-center rounded-full px-7 font-bold ${s.cta.className}`}>
                       {s.cta.label}
@@ -143,6 +155,12 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
                           priority={si === 0 && i < 2}
                           className="object-cover transition duration-500 group-hover:scale-105"
                         />
+                        {p.tag && (
+                          <span className="absolute top-2 left-2 flex flex-col rounded-2xl bg-[#f3c969] px-2.5 py-1 leading-tight text-[#0b1736] shadow-lg">
+                            <span className="text-sm font-extrabold">{p.tag.price}</span>
+                            {p.tag.was && <span className="text-[10px] font-semibold line-through opacity-70">{p.tag.was}</span>}
+                          </span>
+                        )}
                         <span className="absolute inset-x-2 bottom-2 translate-y-2 truncate rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-ink opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
                           {p.name}
                         </span>
@@ -281,6 +299,83 @@ function Snow() {
       <span className="absolute -right-32 -bottom-40 h-[34rem] w-[34rem] rounded-full bg-[#a3162e] md:h-[46rem] md:w-[46rem]" />
       {FLAKES.map(([left, top, size, opacity]) => (
         <Snowflake key={`${left}-${top}`} className="absolute hidden md:block" style={{ left: `${left}%`, top: `${top}%`, width: size, height: size, opacity }} />
+      ))}
+    </div>
+  );
+}
+
+/** Current time, ticking every second while some slide has a countdown; null until hydrated. */
+function useNow(active: boolean) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- start the clock right after hydration
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [active]);
+  return now;
+}
+
+function Countdown({ at, now, label }: { at: number; now: number | null; label: string }) {
+  const left = now == null ? null : timeLeft(at, now);
+  const cells: [string, number | undefined][] = [
+    ["Hari", left?.days],
+    ["Jam", left?.hours],
+    ["Menit", left?.minutes],
+    ["Detik", left?.seconds],
+  ];
+  return (
+    <div className="mt-7" role="timer" aria-live="off">
+      <p className="text-xs font-bold tracking-widest text-[#f3c969] uppercase">{label}</p>
+      <div className="mt-2 flex gap-2 sm:gap-3">
+        {cells.map(([unit, v]) => (
+          <span key={unit} className="flex w-16 flex-col items-center rounded-2xl bg-white/10 py-2 ring-1 ring-white/25 backdrop-blur sm:w-20 sm:py-3">
+            <span className="font-mono text-3xl font-extrabold tabular-nums sm:text-4xl">{v == null ? "--" : String(v).padStart(2, "0")}</span>
+            <span className="text-[11px] font-semibold text-white/70 uppercase">{unit}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** [left %, top %, size px, colour, delay s]: bursts kept to the edges, clear of the copy. */
+const BURSTS: [number, number, number, string, number][] = [
+  [6, 10, 90, "#f3c969", 0],
+  [44, 6, 60, "#ff4d5e", 1.1],
+  [58, 14, 110, "#ffffff", 0.5],
+  [90, 8, 80, "#b5f60a", 1.7],
+  [86, 70, 100, "#f3c969", 0.8],
+  [38, 86, 70, "#ff8ad8", 1.4],
+];
+
+/** Tahun Baru: twinkling fireworks and a big faint "2027" behind the slide. */
+function Fireworks() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <span className="absolute -right-6 bottom-0 font-display text-[11rem] leading-none font-extrabold text-white/[0.06] select-none md:text-[22rem]">
+        2027
+      </span>
+      {BURSTS.map(([left, top, size, color, delay]) => (
+        <svg
+          key={`${left}-${top}`}
+          viewBox="-50 -50 100 100"
+          width={size}
+          height={size}
+          className="hero-burst absolute hidden md:block"
+          style={{ left: `${left}%`, top: `${top}%`, animationDelay: `${delay}s` }}
+        >
+          {Array.from({ length: 12 }, (_, i) => {
+            const a = (i * Math.PI) / 6;
+            return (
+              <g key={i} stroke={color} strokeWidth="3" strokeLinecap="round">
+                <line x1={Math.cos(a) * 16} y1={Math.sin(a) * 16} x2={Math.cos(a) * 40} y2={Math.sin(a) * 40} />
+                <circle cx={Math.cos(a) * 46} cy={Math.sin(a) * 46} r="2.5" fill={color} stroke="none" />
+              </g>
+            );
+          })}
+        </svg>
       ))}
     </div>
   );
