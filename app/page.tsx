@@ -12,7 +12,10 @@ import { HotAndFlash } from "@/components/HotAndFlash";
 import { ProductCard } from "@/components/ProductCard";
 import { HomeFaq } from "@/components/HomeFaq";
 import { getArticles } from "@/lib/articles";
-import { getBundles } from "@/lib/bundles";
+import { bundleSaving, getBundles, type Bundle } from "@/lib/bundles";
+import { rupiah } from "@/lib/format";
+import { NEW_YEAR, newYearArrived, newYearSeason } from "@/lib/new-year";
+import { displayPrice, parcelStartPrice } from "@/lib/price";
 import { getProducts, getUpcomingFlash, promoRunning, type Product } from "@/lib/catalog";
 import { getHeroSlides, type HeroSlideRow } from "@/lib/hero-slides";
 import { waLink, type SectionKey } from "@/lib/site";
@@ -93,7 +96,7 @@ export default async function Home() {
           fallback={[hotProducts.length && "Produk HOT", bundles.length && "Bundling hemat"].filter(Boolean).join(" & ")}
         />
       )}
-      <HeroCarousel slides={heroSlides(available, slideRows)} />
+      <HeroCarousel slides={heroSlides(available, slideRows, bundles)} />
 
       {/* Category banners */}
       <section className="mx-auto max-w-7xl px-4 py-16">
@@ -180,7 +183,7 @@ function pick(base: Product[], priority: Product[], n: number) {
 }
 
 /** Hero slides, each with its own photos; Healthila OS › Carousel Beranda picks which show and their order. */
-function heroSlides(available: Product[], rows: HeroSlideRow[]): HeroSlide[] {
+function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[]): HeroSlide[] {
   const photos = (keys: SectionKey[]): HeroPhoto[] =>
     available
       .filter((p) => keys.includes(p.section) && p.photo_url)
@@ -249,7 +252,93 @@ function heroSlides(available: Product[], rows: HeroSlideRow[]): HeroSlide[] {
     return sl && sl.photos.length >= 2 ? [sl] : [];
   });
   // Never an empty cover, even if the visible slides have no photos.
-  return shown.length ? shown : slides.filter((sl) => sl.key === "parcel");
+  const base = shown.length ? shown : slides.filter((sl) => sl.key === "parcel");
+  if (!newYearSeason()) return base;
+  // Tahun Baru: its slides go first and the Natal slide steps aside (lib/new-year).
+  const nonNatal = parcels.filter((p) => !natal.includes(p.id));
+  return [...newYearSlides(available.filter((p) => nonNatal.some((n) => n.id === p.id)), nonNatal, bundles), ...base.filter((sl) => sl.key !== "natal")];
+}
+
+const PARCEL_FLOOR = 50_000;
+const NY_BG = "bg-gradient-to-br from-[#0b1736] via-[#1d2366] to-[#4a1450]";
+const NY_BADGE = "bg-[#f3c969] text-[#0b1736]";
+const NY_CTA = "bg-[#f3c969] text-[#0b1736] hover:bg-[#f8dc97]";
+
+/** Countdown, parcel and bundling slides for Tahun Baru 2027, from live parcel and bundle data. */
+function newYearSlides(parcelProducts: Product[], parcelPhotos: HeroPhoto[], bundles: Bundle[]): HeroSlide[] {
+  const live = bundles.filter((b) => b.in_stock);
+  const bundlePhotos: HeroPhoto[] = live
+    .map((b) => ({ b, photo: b.photo_url ?? b.items.find((i) => i.photo)?.photo ?? null }))
+    .filter((x): x is { b: Bundle; photo: string } => !!x.photo)
+    .map(({ b, photo }) => ({
+      id: `bundle-${b.id}`,
+      slug: "",
+      name: b.name,
+      photo,
+      href: `/bundling/${b.slug}`,
+      tag: { price: rupiah(b.bundle_price), was: bundleSaving(b) > 0 ? rupiah(b.regular_price) : undefined },
+    }));
+  // From Rp 50.000: cheaper "parcel" rows (e.g. a foam wrap at 15rb) are add-ons, not a gift parcel.
+  const prices = parcelProducts.map((p) => parcelStartPrice(p) ?? displayPrice(p).price).filter((n): n is number => n != null && n >= PARCEL_FLOOR);
+  const from = prices.length ? Math.min(...prices) : null;
+  const bestPct = Math.max(0, ...live.map((b) => (b.regular_price > 0 ? Math.round((bundleSaving(b) / b.regular_price) * 100) : 0)));
+  const arrived = newYearArrived();
+  const greeting = {
+    badge: "Selamat Tahun Baru 2027",
+    heading: "Happy New Year 2027! Awali tahun dengan yang segar.",
+    text: "Terima kasih sudah menemani Healthila sepanjang 2026. Parcel kunjungan dan bundling hemat masih siap diantar se-Malang.",
+  };
+  const slides: HeroSlide[] = [
+    {
+      key: "tahunbaru",
+      bg: NY_BG,
+      ...(arrived
+        ? greeting
+        : {
+            badge: "Countdown Tahun Baru 2027",
+            heading: "Sambut 2027 dengan yang manis & segar.",
+            text: "Parcel buah untuk kunjungan awal tahun dan bundling hemat untuk kumpul keluarga, diantar se-Malang.",
+          }),
+      badgeClass: NY_BADGE,
+      textClass: "text-white/85",
+      cta: { href: "/bundling", label: "Lihat Bundling", className: NY_CTA },
+      secondary: { href: "/parcel", label: "Lihat Parcel" },
+      whatsapp: waLink("Halo Healthila, saya mau pesan untuk Tahun Baru"),
+      // Two bundles and two parcels, so the cover shows both offers.
+      photos: [...bundlePhotos.slice(0, 2), ...parcelPhotos.slice(0, 4 - Math.min(2, bundlePhotos.length))],
+      fireworks: true,
+      countdown: arrived ? undefined : { at: NEW_YEAR.at, label: "Menuju 1 Januari 2027, 00.00 WIB", done: greeting },
+    },
+    {
+      key: "tahunbaru-parcel",
+      bg: NY_BG,
+      badge: "Parcel Tahun Baru",
+      badgeClass: NY_BADGE,
+      heading: "Parcel buah untuk kunjungan & hadiah awal tahun.",
+      text: `Untuk keluarga, klien, dan rekan kantor. Bisa custom isi dan budget${from ? `, mulai ${rupiah(from)}` : ""}.`,
+      textClass: "text-white/85",
+      cta: { href: "/parcel", label: "Lihat Parcel", className: NY_CTA },
+      secondary: { href: "/parcel/custom", label: "Rancang Parcel" },
+      whatsapp: waLink("Halo Healthila, saya mau pesan parcel Tahun Baru"),
+      photos: parcelPhotos,
+      fireworks: true,
+    },
+    {
+      key: "tahunbaru-bundling",
+      bg: NY_BG,
+      badge: bestPct > 0 ? `Bundling hemat s.d. ${bestPct}%` : "Bundling hemat",
+      badgeClass: NY_BADGE,
+      heading: "Bundling buah hemat buat kumpul tahun baru.",
+      text: `${live.length} paket pilihan dalam satu klik, lebih hemat dibanding beli satuan.`,
+      textClass: "text-white/85",
+      cta: { href: "/bundling", label: "Lihat Bundling", className: NY_CTA },
+      whatsapp: waLink("Halo Healthila, saya mau tanya bundling Tahun Baru"),
+      photos: bundlePhotos,
+      fireworks: true,
+    },
+  ];
+  // Same rule as the CRM slides: a slide needs at least two photos.
+  return slides.filter((sl) => sl.photos.length >= 2);
 }
 
 const safeHref = (h: string | null | undefined) => (h && /^(\/|https:\/\/)/.test(h) ? h : null);
