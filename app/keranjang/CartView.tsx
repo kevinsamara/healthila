@@ -15,6 +15,9 @@ import {
   dayLabel,
   INSTANT_APPS,
   isSunday,
+  isClosedDay,
+  closedDayReason,
+  type Holidays,
   jakartaNow,
   nextDeliveryDate,
   earliestDeliveryDate,
@@ -84,7 +87,7 @@ export type BundleRule = {
 
 const BUYER_KEY = "healthila_buyer";
 
-export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: DeliverySlot[]; bundleRules?: Record<string, BundleRule>; recs?: Product[] }) {
+export function CartView({ slots, holidays = [], bundleRules = {}, recs = [] }: { slots: DeliverySlot[]; holidays?: Holidays; bundleRules?: Record<string, BundleRule>; recs?: Product[] }) {
   const items = useCart();
   const [form, setForm] = useState<Form>({
     name: "", phone: "", address: "", date: "", notes: "", slot: null,
@@ -97,8 +100,8 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   // "tomorrow" even when today's kloter was still open). Browser-only: the page is cached.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- needs the browser clock
-    setForm((f) => (f.date ? f : { ...f, date: earliestDeliveryDate(slots) }));
-  }, [slots]);
+    setForm((f) => (f.date && !isClosedDay(f.date, holidays) ? f : { ...f, date: earliestDeliveryDate(slots, jakartaNow(), holidays) }));
+  }, [slots, holidays]);
   // Browser clock (page is cached), ticking so a form left open past 17.00 moves on.
   const [now, setNow] = useState<ReturnType<typeof jakartaNow> | null>(null);
   useEffect(() => {
@@ -109,14 +112,14 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   }, []);
   // From 17.00 nothing more goes out today: today's date moves to the next delivery
   // day, unless the buyer asked for instant delivery tonight (owner, Dec 2026).
-  const closedToday = now != null && sameDayClosed(now);
+  const closedToday = now != null && sameDayClosed(now, holidays);
   useEffect(() => {
     if (!now) return;
-    const asksTonight = form.ship === "instan" && form.tonight && isLateSameDay(now.date, now);
+    const asksTonight = form.ship === "instan" && form.tonight && isLateSameDay(now.date, now, holidays);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reacts to the browser clock
     if (form.tonight && !asksTonight) setForm((f) => ({ ...f, tonight: false }));
-    if (sameDayClosed(now) && form.date === now.date && !asksTonight) setForm((f) => ({ ...f, date: nextDeliveryDate(now.date) }));
-  }, [now, form.ship, form.tonight, form.date]);
+    if (sameDayClosed(now, holidays) && form.date === now.date && !asksTonight) setForm((f) => ({ ...f, date: nextDeliveryDate(now.date, holidays) }));
+  }, [now, form.ship, form.tonight, form.date, holidays]);
   const [error, setError] = useState<string | null>(null);
   // Lokasi GPS pembeli (opsional) supaya kurir tidak menebak dari alamat teks.
   const [buyerGps, setBuyerGpsState] = useState<BuyerGps | null>(null);
@@ -190,7 +193,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
           return { productId: id, quantity: Number(qty), bundleId: kind === "b" ? id : null };
         })
       : [];
-    const date = form.date || earliestDeliveryDate(slots);
+    const date = form.date || earliestDeliveryDate(slots, jakartaNow(), holidays);
     void checkPreorderQuota(date, lines)
       .then((r) => live && setQuotaHits(r))
       .catch(() => {});
@@ -204,7 +207,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
   const instant = form.ship === "instan";
   const jatim = form.ship === "jatim";
   // Instant tonight after 17.00: only a request — admin confirms on WhatsApp, paid after.
-  const lateTonight = instant && form.tonight && now != null && isLateSameDay(form.date, now);
+  const lateTonight = instant && form.tonight && now != null && isLateSameDay(form.date, now, holidays);
   // Jatim non-Malang eligibility — province match AND city NOT Malang AND weight ≤ 10kg.
   const dest = instantRates.info.destination;
   const weightGrams = instantRates.info.weightGrams;
@@ -325,10 +328,10 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
     }
     // Clock checked again at submit: the form may have been open since before 17.00.
     const submitNow = jakartaNow();
-    const shipDate = form.date || (instant || jatim ? firstShipDate(submitNow) : earliestDeliveryDate(slots, submitNow));
-    const tonight = instant && form.tonight && isLateSameDay(shipDate, submitNow);
-    if (isLateSameDay(shipDate, submitNow) && !tonight) {
-      const next = nextDeliveryDate(submitNow.date);
+    const shipDate = form.date || (instant || jatim ? firstShipDate(submitNow, holidays) : earliestDeliveryDate(slots, submitNow, holidays));
+    const tonight = instant && form.tonight && isLateSameDay(shipDate, submitNow, holidays);
+    if (isLateSameDay(shipDate, submitNow, holidays) && !tonight) {
+      const next = nextDeliveryDate(submitNow.date, holidays);
       setForm((f) => ({ ...f, date: next }));
       setError(
         `Sudah lewat jam ${SAME_DAY_CLOSE_LABEL}, pengiriman hari ini sudah tutup. Tanggal kirim kami pindah ke ${dayLabel(next)}. Cek lagi lalu tekan Buat Pesanan.`,
@@ -434,7 +437,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
       }
       if (res.referral?.ok) clearStoredReferral();
       setDone({
-        tonight: tonight ? nextDeliveryDate(submitNow.date) : null,
+        tonight: tonight ? nextDeliveryDate(submitNow.date, holidays) : null,
         referral: res.referral,
         code: res.code,
         customerStatus: res.customerStatus,
@@ -448,22 +451,23 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
 
   const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
-  // Healthila is closed on Sunday: a Sunday date is refused.
+  // Healthila is closed on Sunday and on CRM holidays: such a date is refused.
   const setDate = (e: React.ChangeEvent<HTMLInputElement>) => {
     const v = e.target.value;
-    if (v && isSunday(v)) {
-      setDateError("Hari Minggu libur, tidak ada pengiriman. Pilih Senin–Sabtu.");
+    const closed = v ? closedDayReason(v, holidays) : null;
+    if (closed) {
+      setDateError(closed);
       setForm((f) => ({ ...f, date: "" }));
       return;
     }
     const n = jakartaNow();
-    if (v && isLateSameDay(v, n) && !(form.ship === "instan" && form.tonight)) {
+    if (v && isLateSameDay(v, n, holidays) && !(form.ship === "instan" && form.tonight)) {
       setDateError(
         form.ship === "instan"
           ? `Lewat jam ${SAME_DAY_CLOSE_LABEL}, pengiriman hari ini sudah tutup. Pilih besok, atau centang “kirim malam ini” di atas.`
           : `Lewat jam ${SAME_DAY_CLOSE_LABEL}, pengiriman hari ini sudah tutup. Pilih besok atau tanggal lain.`,
       );
-      setForm((f) => ({ ...f, date: nextDeliveryDate(n.date) }));
+      setForm((f) => ({ ...f, date: nextDeliveryDate(n.date, holidays) }));
       return;
     }
     setDateError(null);
@@ -723,14 +727,14 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
               <textarea value={form.address} onChange={set("address")} rows={3} autoComplete="street-address" className={input} />
             </Field>
             <ShareLocation value={buyerGps} onChange={setBuyerGps} guess={dest ? { lat: dest.lat, lng: dest.lng } : null} />
-            <ShipPicker form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} instantRates={instantRates} jatimEligible={jatimEligible} now={now} />
+            <ShipPicker holidays={holidays} form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} instantRates={instantRates} jatimEligible={jatimEligible} now={now} />
             <div className="grid grid-cols-1 gap-x-5 md:grid-cols-2">
               <Field
                 label="Tanggal kirim"
                 hint={
                   lateTonight
                     ? "Hari ini, malam. Admin cek dulu via WhatsApp apakah bisa dikirim."
-                    : closedToday && now && !isSunday(now.date)
+                    : (closedToday && now && !isClosedDay(now.date, holidays)
                       ? `Lewat jam ${SAME_DAY_CLOSE_LABEL}, pesanan dikirim mulai besok. Minggu libur.`
                       : form.date
                     ? "Minggu libur, tidak ada pengiriman."
@@ -738,14 +742,14 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
                       ? "Kosong = secepatnya; waktu kirim dikonfirmasi admin. Minggu libur."
                       : jatim
                         ? `Pesan sebelum ${SAME_DAY_CLOSE_LABEL} → kirim hari ini, tiba malam / pagi besok. Minggu libur.`
-                        : "Kosong = dikirim secepatnya (hari ini kalau kloter masih buka). Minggu libur."
+                        : "Kosong = dikirim secepatnya (hari ini kalau kloter masih buka). Minggu libur.") + holidayHint(holidays)
                 }
               >
                 <input
                   type="date"
                   value={form.date}
                   onChange={setDate}
-                  min={now && !lateTonight ? firstShipDate(now) : today()}
+                  min={now && !lateTonight ? firstShipDate(now, holidays) : today()}
                   disabled={lateTonight}
                   className={input}
                 />
@@ -761,7 +765,7 @@ export function CartView({ slots, bundleRules = {}, recs = [] }: { slots: Delive
               </Field>
             </div>
             {!instant && !jatim && (
-              <SlotPicker slots={slots} date={form.date} value={form.slot} onChange={(slot) => setForm((f) => ({ ...f, slot }))} />
+              <SlotPicker slots={slots} holidays={holidays} date={form.date} value={form.slot} onChange={(slot) => setForm((f) => ({ ...f, slot }))} />
             )}
           </section>
 
@@ -1417,7 +1421,9 @@ function ShipPicker({
   instantRates,
   jatimEligible,
   now,
+  holidays = [],
 }: {
+  holidays?: Holidays;
   form: Form;
   onChange: (patch: Partial<Form>) => void;
   instantRates: ReturnType<typeof useInstantRates>;
@@ -1425,7 +1431,7 @@ function ShipPicker({
   now: ReturnType<typeof jakartaNow> | null;
 }) {
   // After 17.00 (not Sunday): instant can still be asked for tonight, as a request to admin.
-  const lateInstant = form.ship === "instan" && now != null && sameDayClosed(now) && !isSunday(now.date);
+  const lateInstant = form.ship === "instan" && now != null && sameDayClosed(now, holidays) && !isClosedDay(now.date, holidays);
   const opt = (on: boolean) =>
     `flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left ring-1 ${on ? "bg-leaf-50 ring-leaf-500" : "ring-leaf-100 hover:ring-leaf-200"}`;
   return (
@@ -1460,14 +1466,14 @@ function ShipPicker({
       {lateInstant && now && (
         <div className="mt-3 rounded-xl bg-sun-300/25 px-3 py-2.5 text-sm text-ink ring-1 ring-sun-400/50">
           <p className="font-semibold">
-            Sudah lewat jam {SAME_DAY_CLOSE_LABEL}, pesanan dikirim {dayLabel(nextDeliveryDate(now.date))}.
+            Sudah lewat jam {SAME_DAY_CLOSE_LABEL}, pesanan dikirim {dayLabel(nextDeliveryDate(now.date, holidays))}.
           </p>
           <label className="mt-2 flex items-start gap-2 text-xs font-medium text-ink">
             <input
               type="checkbox"
               checked={form.tonight}
               onChange={(e) =>
-                onChange({ tonight: e.target.checked, date: e.target.checked ? now.date : nextDeliveryDate(now.date) })
+                onChange({ tonight: e.target.checked, date: e.target.checked ? now.date : nextDeliveryDate(now.date, holidays) })
               }
               className="mt-0.5 h-4 w-4 accent-leaf-700"
             />
@@ -1562,11 +1568,13 @@ function titleCase(s: string): string {
 /** Courier run choice; runs already closed for the chosen day are disabled. */
 function SlotPicker({
   slots,
+  holidays = [],
   date,
   value,
   onChange,
 }: {
   slots: DeliverySlot[];
+  holidays?: Holidays;
   date: string;
   value: number | null;
   onChange: (slot: number | null) => void;
@@ -1587,7 +1595,7 @@ function SlotPicker({
   const enabled = slots.filter((s) => s.enabled);
   if (!enabled.length) return null;
   // Sunday: closed, nothing goes out today.
-  const cutoff = now && !isSunday(now.date) ? sameDayCutoff(enabled, now) : null;
+  const cutoff = now && !isClosedDay(now.date, holidays) ? sameDayCutoff(enabled, now) : null;
   return (
     <div className="mt-4">
       <p className="text-sm font-medium text-ink">Jam antar</p>
@@ -1618,9 +1626,11 @@ function SlotPicker({
             Pesan sebelum <b className="text-ink">{cutoff}</b> WIB bisa diantar hari ini.
           </>
         ) : now && isSunday(now.date) ? (
-          `Hari Minggu libur, tidak ada pengiriman — pesanan dikirim ${dayLabel(nextDeliveryDate(now.date))} atau di tanggal pilihan Kakak.`
+          `Hari Minggu libur, tidak ada pengiriman — pesanan dikirim ${dayLabel(nextDeliveryDate(now.date, holidays))} atau di tanggal pilihan Kakak.`
+        ) : now && isClosedDay(now.date, holidays) ? (
+          `Hari ini Healthila libur, tidak ada pengiriman — pesanan dikirim ${dayLabel(nextDeliveryDate(now.date, holidays))} atau di tanggal pilihan Kakak.`
         ) : now ? (
-          `Pengantaran hari ini sudah tutup — pesanan dikirim ${dayLabel(nextDeliveryDate(now.date))} atau di tanggal pilihan Kakak.`
+          `Pengantaran hari ini sudah tutup — pesanan dikirim ${dayLabel(nextDeliveryDate(now.date, holidays))} atau di tanggal pilihan Kakak.`
         ) : null}{" "}
         Jam antar dikonfirmasi admin.
       </p>
@@ -1679,4 +1689,11 @@ function orderNotes(items: CartItem[], buyerNote: string, instantRate?: InstantR
     ...items.filter((i) => i.note).map((i) => `${i.name}: ${i.note}`),
   ].filter(Boolean);
   return parts.length ? parts.join("\n").slice(0, 500) : null;
+}
+
+/** " Libur juga Jumat, 1 Januari." — upcoming CRM holidays for the date hint. */
+function holidayHint(holidays: Holidays) {
+  if (!holidays.length) return "";
+  const fmt = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  return ` Libur juga ${holidays.slice(0, 3).map(fmt).join(", ")}.`;
 }

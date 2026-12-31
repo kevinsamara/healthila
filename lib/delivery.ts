@@ -48,16 +48,35 @@ export function sameDayCutoff(slots: DeliverySlot[], now = jakartaNow()) {
 /** Healthila is closed on Sunday: no deliveries (owner, Nov 2026). */
 export const isSunday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
 
+/**
+ * Holidays set in the CRM (Settings › Tanggal Libur, healthila-crm 0230), as
+ * YYYY-MM-DD. No deliveries on these dates either (owner, Dec 2026).
+ */
+export type Holidays = readonly string[];
+
+export const isHoliday = (date: string, off: Holidays = []) => off.includes(date);
+
+/** No delivery that day: Sunday or a CRM holiday. */
+export const isClosedDay = (date: string, off: Holidays = []) => isSunday(date) || isHoliday(date, off);
+
+/** Buyer-facing reason a date can't be picked, or null when it can. */
+export function closedDayReason(date: string, off: Holidays = []) {
+  if (isSunday(date)) return "Hari Minggu libur, tidak ada pengiriman. Pilih Senin–Sabtu.";
+  if (isHoliday(date, off)) return `Healthila libur ${dayLabel(date)}, tidak ada pengiriman. Pilih tanggal lain.`;
+  return null;
+}
+
 export function addDays(date: string, n: number) {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
 
-/** Default delivery day when none is picked: tomorrow, or Monday when tomorrow is Sunday. */
-export function nextDeliveryDate(today = jakartaNow().date) {
-  const d = addDays(today, 1);
-  return isSunday(d) ? addDays(d, 1) : d;
+/** Default delivery day when none is picked: tomorrow, skipping Sunday and CRM holidays. */
+export function nextDeliveryDate(today = jakartaNow().date, off: Holidays = []) {
+  let d = addDays(today, 1);
+  for (let i = 0; i < 60 && isClosedDay(d, off); i++) d = addDays(d, 1);
+  return d;
 }
 
 /**
@@ -66,9 +85,9 @@ export function nextDeliveryDate(today = jakartaNow().date) {
  * date with this — an empty date used to mean "tomorrow", so a Saturday-morning
  * order for kloter 2 landed on Monday (owner, Dec 2026).
  */
-export function earliestDeliveryDate(slots: DeliverySlot[], now = jakartaNow()) {
-  if (!sameDayClosed(now) && sameDayCutoff(slots.filter((s) => s.enabled), now)) return now.date;
-  return nextDeliveryDate(now.date);
+export function earliestDeliveryDate(slots: DeliverySlot[], now = jakartaNow(), off: Holidays = []) {
+  if (!sameDayClosed(now, off) && sameDayCutoff(slots.filter((s) => s.enabled), now)) return now.date;
+  return nextDeliveryDate(now.date, off);
 }
 
 /**
@@ -79,15 +98,15 @@ export function earliestDeliveryDate(slots: DeliverySlot[], now = jakartaNow()) 
 export const SAME_DAY_CLOSE_MIN = 17 * 60;
 export const SAME_DAY_CLOSE_LABEL = "17.00";
 
-/** True when today's deliveries are over: Sunday, or 17.00 WIB has passed. */
-export const sameDayClosed = (now = jakartaNow()) => isSunday(now.date) || now.minutes >= SAME_DAY_CLOSE_MIN;
+/** True when today's deliveries are over: Sunday, a CRM holiday, or 17.00 WIB has passed. */
+export const sameDayClosed = (now = jakartaNow(), off: Holidays = []) => isClosedDay(now.date, off) || now.minutes >= SAME_DAY_CLOSE_MIN;
 
 /** Earliest day for instant / Jatim orders: today until 17.00, else the next delivery day. */
-export const firstShipDate = (now = jakartaNow()) => (sameDayClosed(now) ? nextDeliveryDate(now.date) : now.date);
+export const firstShipDate = (now = jakartaNow(), off: Holidays = []) => (sameDayClosed(now, off) ? nextDeliveryDate(now.date, off) : now.date);
 
 /** Delivery today asked for after 17.00 (needs admin's OK on WhatsApp). */
-export const isLateSameDay = (date: string | null | undefined, now = jakartaNow()) =>
-  !!date && date === now.date && !isSunday(now.date) && now.minutes >= SAME_DAY_CLOSE_MIN;
+export const isLateSameDay = (date: string | null | undefined, now = jakartaNow(), off: Holidays = []) =>
+  !!date && date === now.date && !isClosedDay(now.date, off) && now.minutes >= SAME_DAY_CLOSE_MIN;
 
 /** "Senin, 9 November" */
 export const dayLabel = (date: string) =>

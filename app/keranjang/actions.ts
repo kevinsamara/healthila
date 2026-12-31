@@ -8,7 +8,8 @@ import { rupiah } from "@/lib/format";
 import { getProducts } from "@/lib/catalog";
 import { isConfirmOnly } from "@/lib/confirm-only";
 import { isNatalCategory } from "@/lib/natal";
-import { INSTANT_APPS, SAME_DAY_CLOSE_LABEL, isLateSameDay, isSunday, jakartaNow, nextDeliveryDate } from "@/lib/delivery";
+import { INSTANT_APPS, SAME_DAY_CLOSE_LABEL, closedDayReason, isLateSameDay, isSunday, jakartaNow, nextDeliveryDate } from "@/lib/delivery";
+import { getHolidaysFresh } from "@/lib/holidays";
 import { getAccount, sessionToken } from "@/lib/session";
 import { webRpc, WebRpcError, webSecret } from "@/lib/web-rpc";
 
@@ -95,7 +96,12 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
   // From 17.00 WIB nothing more goes out today. Delivery tonight is only a request
   // to admin (instant via ojol, confirmed on WhatsApp, paid after) — never QRIS.
   const now = jakartaNow();
-  const lateTonight = isLateSameDay(input.date, now);
+  // CRM holidays (Settings › Tanggal Libur): no delivery that day. The database
+  // refuses it too (healthila-crm 0230); this gives the buyer a clear message.
+  const holidays = await getHolidaysFresh();
+  const closed = input.date ? closedDayReason(input.date, holidays) : null;
+  if (closed) return { ok: false, error: closed };
+  const lateTonight = isLateSameDay(input.date, now, holidays);
   if (lateTonight && !(input.deliveryMode === "instant" && input.tonight))
     return {
       ok: false,
@@ -151,7 +157,7 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
       p_name: input.name,
       p_address: input.address,
       // No Sunday deliveries: an empty date means the next delivery day.
-      p_delivery_date: input.date ?? nextDeliveryDate(),
+      p_delivery_date: input.date ?? nextDeliveryDate(now.date, holidays),
       p_notes: notes,
       p_lines: input.lines.map((l) =>
         l.bundleId

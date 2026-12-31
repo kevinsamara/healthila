@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getDeliverySlots } from "@/lib/slots";
+import { getHolidays } from "@/lib/holidays";
 import { getBundles } from "@/lib/bundles";
 import { getProducts, type Product } from "@/lib/catalog";
 import { CartView, type BundleRule } from "./CartView";
@@ -7,7 +8,7 @@ import { CartView, type BundleRule } from "./CartView";
 export const metadata: Metadata = { title: "Keranjang", robots: { index: false } };
 
 export default async function KeranjangPage() {
-  const [slots, bundles, products] = await Promise.all([getDeliverySlots(), getBundles(), getProducts()]);
+  const [slots, holidays, bundles, products] = await Promise.all([getDeliverySlots(), getHolidays(), getBundles(), getProducts()]);
   const bundleRules: Record<string, BundleRule> = {};
   for (const b of bundles) {
     bundleRules[b.id] = {
@@ -25,7 +26,7 @@ export default async function KeranjangPage() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 pt-6 pb-24 sm:px-8 sm:pt-8 lg:px-14 lg:pb-12">
-      <CartView slots={slots} bundleRules={bundleRules} recs={recs} />
+      <CartView slots={slots} holidays={holidays} bundleRules={bundleRules} recs={recs} />
     </div>
   );
 }
