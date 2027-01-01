@@ -22,6 +22,8 @@ import { waLink, type SectionKey } from "@/lib/site";
 import { Citrus, CupSoda, ShoppingBasket } from "lucide-react";
 import { DynIcon } from "@/lib/icons";
 import { isNatalParcel } from "@/lib/natal";
+import { IMLEK, imlekArrived, imlekSeason, isImlekProduct, LUCKY_FRUIT } from "@/lib/imlek";
+import { imlekSerif } from "@/lib/imlek-font";
 
 export const revalidate = 3600;
 
@@ -253,10 +255,80 @@ function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[
   });
   // Never an empty cover, even if the visible slides have no photos.
   const base = shown.length ? shown : slides.filter((sl) => sl.key === "parcel");
-  if (!newYearSeason()) return base;
-  // Tahun Baru: its slides go first and the Natal slide steps aside (lib/new-year).
+  // Imlek (lib/imlek) leads from the campaign launch; Tahun Baru (lib/new-year)
+  // follows while its window lasts. Either one sends the Natal slide away.
+  const imlek = imlekSeason() ? imlekSlides(available) : [];
   const nonNatal = parcels.filter((p) => !natal.includes(p.id));
-  return [...newYearSlides(available.filter((p) => nonNatal.some((n) => n.id === p.id)), nonNatal, bundles), ...base.filter((sl) => sl.key !== "natal")];
+  const newYear = newYearSeason() ? newYearSlides(available.filter((p) => nonNatal.some((n) => n.id === p.id)), nonNatal, bundles) : [];
+  if (!imlek.length && !newYear.length) return base;
+  return [...imlek, ...newYear, ...base.filter((sl) => sl.key !== "natal")];
+}
+
+const IMLEK_BG = "bg-gradient-to-br from-[#6d0f18] via-[#8e1620] to-[#a51d26]";
+const IMLEK_BADGE = "bg-[#e9c46a] text-[#5c0a14]";
+const IMLEK_CTA = "bg-[#e9c46a] text-[#5c0a14] hover:bg-[#f2d88f]";
+
+/**
+ * Imlek 2027 cover and corporate slides. Photos come from the live catalog:
+ * Imlek products first (gift boxes, Imlek hampers, see lib/imlek), topped up
+ * with in-stock jeruk, apel and pir so the cover is never empty while the
+ * Imlek catalog fills up.
+ */
+function imlekSlides(available: Product[]): HeroSlide[] {
+  const toPhoto = (p: Product): HeroPhoto => ({ id: p.id, slug: p.slug, name: p.name, photo: p.photo_url! });
+  const withPhoto = available.filter((p) => p.photo_url);
+  const imlekItems = withPhoto.filter(isImlekProduct);
+  // One jeruk, one apel, one pir, then round again.
+  const byFruit = LUCKY_FRUIT.map(({ category }) => withPhoto.filter((p) => p.section === "buah" && p.category === category && !isImlekProduct(p)));
+  const fruit = [0, 1, 2].flatMap((i) => byFruit.flatMap((list) => (list[i] ? [list[i]] : [])));
+  const cover = [...imlekItems, ...fruit].slice(0, 4).map(toPhoto);
+  const parcels = withPhoto.filter((p) => p.section === "parcel");
+  const corporate = [...imlekItems, ...parcels.filter((p) => !isImlekProduct(p)), ...fruit].slice(0, 4).map(toPhoto);
+  const arrived = imlekArrived();
+  const greeting = {
+    badge: "Gong Xi Fa Cai 2027",
+    heading: "Selamat Tahun Baru Imlek 2578.",
+    text: "Semoga tahun Kambing Api membawa kesehatan dan rezeki yang lancar. Terima kasih sudah memilih Healthila.",
+  };
+  const slides: HeroSlide[] = [
+    {
+      key: "imlek",
+      bg: IMLEK_BG,
+      ...(arrived
+        ? greeting
+        : {
+            badge: "Gift Box Imlek 2027 · Healthila Malang",
+            heading: "Kirim gift box Imlek ke Malang, pesan dari mana saja.",
+            text: "Apel, pir, dan jeruk mandarin pilihan, lengkap dengan pita merah dan kartu ucapan Imlek gratis. Dipilih dan diantar tim kami di Malang.",
+          }),
+      badgeClass: IMLEK_BADGE,
+      textClass: "text-white/85",
+      headingClass: imlekSerif.className,
+      cta: { href: "/imlek", label: "Lihat Gift Box Imlek", className: IMLEK_CTA },
+      secondary: { href: "/korporat", label: "Pesan untuk Kantor" },
+      whatsapp: waLink("Halo Healthila, saya mau kirim gift box Imlek ke Malang"),
+      photos: cover,
+      lanterns: true,
+      countdown: arrived ? undefined : { at: IMLEK.at, label: "Menuju Imlek, Sabtu 6 Februari 2027", done: greeting },
+    },
+    {
+      key: "imlek-korporat",
+      bg: IMLEK_BG,
+      badge: "Hadiah Imlek untuk klien & karyawan",
+      badgeClass: IMLEK_BADGE,
+      heading: "Satu pesanan, banyak penerima di Malang.",
+      text: "Kartu ucapan bisa memakai nama perusahaan, dan tim kami bantu atur isi serta jadwal kirim ke setiap alamat.",
+      textClass: "text-white/85",
+      headingClass: imlekSerif.className,
+      cta: { href: "/korporat", label: "Isi Form Korporat", className: IMLEK_CTA },
+      secondary: { href: "/imlek", label: "Lihat Gift Box" },
+      whatsapp: waLink("Halo Healthila, saya mau pesan gift box Imlek untuk kantor"),
+      photos: corporate,
+      lanterns: true,
+    },
+  ];
+  // Same rule as the CRM slides: a slide needs at least two photos.
+  return slides.filter((sl) => sl.photos.length >= 2);
 }
 
 const PARCEL_FLOOR = 50_000;

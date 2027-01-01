@@ -8,6 +8,7 @@ import { rupiah } from "@/lib/format";
 import { getProducts } from "@/lib/catalog";
 import { isConfirmOnly } from "@/lib/confirm-only";
 import { isNatalCategory } from "@/lib/natal";
+import { isImlekProduct } from "@/lib/imlek";
 import { INSTANT_APPS, SAME_DAY_CLOSE_LABEL, closedDayReason, isLateSameDay, isSunday, jakartaNow, nextDeliveryDate } from "@/lib/delivery";
 import { getHolidaysFresh } from "@/lib/holidays";
 import { getAccount, sessionToken } from "@/lib/session";
@@ -394,7 +395,8 @@ export async function hasNatalParcel(productIds: string[]): Promise<boolean> {
  *  Dipakai untuk mendeteksi perlu-nya form pengirim/penerima + kartu ucapan. */
 export async function hasParcelInCart(productIds: string[]): Promise<boolean> {
   const ids = new Set(productIds);
-  return ids.size > 0 && (await getProducts()).some((p) => ids.has(p.id) && p.section === "parcel");
+  // Imlek gift boxes are fruit rows (section buah) but are nearly always sent to someone else.
+  return ids.size > 0 && (await getProducts()).some((p) => ids.has(p.id) && (p.section === "parcel" || isImlekProduct(p)));
 }
 
 /** Produk di keranjang yang kuota PO-nya penuh untuk tanggal kirim ini

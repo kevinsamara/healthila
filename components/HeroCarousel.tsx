@@ -29,6 +29,10 @@ export type HeroSlide = {
   countdown?: { at: string; label: string; done: { badge: string; heading: string; text: string } };
   /** Fireworks and a big "2027" behind the copy (Tahun Baru). */
   fireworks?: boolean;
+  /** Hanging lanterns, gold clouds and a faint 福 behind the copy (Imlek). */
+  lanterns?: boolean;
+  /** Extra classes for the heading (e.g. the Imlek serif face). */
+  headingClass?: string;
   /** Cut-out person (transparent PNG/WebP) standing on the slide's bottom edge; photos become small floating cards. */
   model?: { src: string; alt: string; width: number; height: number };
 };
@@ -101,6 +105,7 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
               <div className="pointer-events-none absolute -top-32 -left-24 h-96 w-96 rounded-full bg-white/5" />
               {s.snow && <Snow />}
               {s.fireworks && <Fireworks />}
+              {s.lanterns && <ImlekDecor />}
               {s.model && <Ornaments />}
               <div
                 className={`relative mx-auto grid w-full max-w-7xl flex-1 items-center gap-10 px-4 pt-16 md:grid-cols-2 md:pt-24 ${
@@ -109,7 +114,7 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
               >
                 <div className={s.model ? "md:pb-28" : undefined}>
                   <p className={`inline-block rounded-full px-3 py-1 text-xs font-bold tracking-wide uppercase ${s.badgeClass}`}>{copy.badge}</p>
-                  <h2 className="mt-5 text-5xl leading-[1.05] font-extrabold sm:text-7xl">{copy.heading}</h2>
+                  <h2 className={`mt-5 text-5xl leading-[1.05] font-extrabold sm:text-7xl ${s.headingClass ?? ""}`}>{copy.heading}</h2>
                   {copy.text && <p className={`mt-5 max-w-md text-lg ${s.textClass}`}>{copy.text}</p>}
                   {s.countdown && at != null && !done && <Countdown at={at} now={now} label={s.countdown.label} />}
                   <div className="mt-8 flex flex-wrap gap-3">
@@ -383,6 +388,63 @@ function Fireworks() {
         </svg>
       ))}
     </div>
+  );
+}
+
+/** [left % of the right column, string px, lantern width px, swing delay s] */
+const LANTERNS: [number, number, number, number][] = [
+  [4, 40, 44, 0],
+  [22, 96, 30, 0.7],
+  [80, 64, 38, 0.35],
+  [96, 118, 28, 1.1],
+];
+
+/**
+ * Imlek backdrop: red lanterns hanging over the photo column (desktop), soft
+ * gold clouds in the corners and a big faint 福 (fu, good fortune).
+ */
+function ImlekDecor() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <span className="absolute -top-40 -right-40 h-[34rem] w-[34rem] rounded-full bg-[#e9c46a]/10 blur-3xl" />
+      <span className="absolute -right-4 -bottom-10 font-serif text-[12rem] leading-none font-bold text-[#e9c46a]/[0.08] select-none md:text-[24rem]">福</span>
+      <Cloud className="absolute top-10 left-[3%] hidden w-40 text-[#e9c46a]/25 md:block" />
+      <Cloud className="absolute bottom-16 left-[38%] hidden w-28 text-[#e9c46a]/20 md:block" />
+      <div className="absolute inset-x-0 top-0 mx-auto hidden max-w-7xl grid-cols-2 px-4 md:grid">
+        <div />
+        <div className="relative">
+          {LANTERNS.map(([left, len, w, delay]) => (
+            <span key={left} className="hero-swing absolute top-0 flex flex-col items-center" style={{ left: `${left}%`, animationDelay: `${delay}s` }}>
+              <span className="w-px bg-[#e9c46a]/60" style={{ height: len }} />
+              <Lantern width={w} />
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Lantern({ width }: { width: number }) {
+  return (
+    <svg viewBox="0 0 40 64" width={width} height={width * 1.6} className="-mt-0.5 drop-shadow-[0_6px_10px_rgba(0,0,0,0.35)]">
+      <rect x="13" y="0" width="14" height="6" rx="1.5" fill="#e9c46a" />
+      <ellipse cx="20" cy="26" rx="19" ry="20" fill="#d7261e" />
+      <path d="M20 6v40M9 9q-6 17 0 34M31 9q6 17 0 34" stroke="#8e1620" strokeWidth="1.4" fill="none" opacity=".55" />
+      <ellipse cx="13" cy="19" rx="4" ry="7" fill="#fff" opacity=".18" />
+      <rect x="13" y="44" width="14" height="6" rx="1.5" fill="#e9c46a" />
+      <path d="M17 50v12M20 50v14M23 50v12" stroke="#e9c46a" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Stylised auspicious cloud, drawn in currentColor. */
+function Cloud({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 120 48" className={className} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+      <path d="M6 40h96a12 12 0 0 0 0-24 16 16 0 0 0-30-6 14 14 0 0 0-24 4 11 11 0 0 0-18 8A10 10 0 0 0 6 40Z" />
+      <path d="M40 30a8 8 0 0 1 14 0M66 26a9 9 0 0 1 16 2" />
+    </svg>
   );
 }
 
