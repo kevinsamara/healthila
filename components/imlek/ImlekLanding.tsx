@@ -9,12 +9,11 @@ import { ProductCard } from "@/components/ProductCard";
 import { OtherOccasions } from "@/components/OtherOccasions";
 import { WhatsAppIcon } from "@/components/WhatsAppFab";
 
-// CNY 2027 brand guideline: lacquer red, champagne gold, warm ivory, jade.
+// CNY 2027 brand guideline: lacquer red, champagne gold, warm ivory.
 const RED = "#8e1620";
 const RED_DEEP = "#5c0a14";
 const GOLD = "#e9c46a";
 const IVORY = "#fbf5ea";
-const JADE = "#2f7d62";
 
 const WA_TEXT = "Halo Healthila, saya mau kirim gift box Imlek ke Malang";
 
@@ -33,28 +32,24 @@ const STEPS = [
   { icon: QrCode, title: "Bayar dengan QRIS", text: "Admin mengonfirmasi lewat WhatsApp, lalu box diantar ke penerima." },
 ];
 
-/** /imlek: Imlek 2027 landing for gift boxes, Imlek hampers and the fruit that carries a wish. All products come from Healthila OS. */
+/** /imlek: Imlek 2027 landing with the products ticked Imlek in Healthila OS (gift boxes, fruit, hampers). */
 export function ImlekLanding({
   page,
   giftBoxes,
   imlekParcels,
   parcels,
-  fruit,
   days,
 }: {
   page: OccasionPage;
-  /** Imlek products that are not parcels (gift boxes), sold-out ones last. */
+  /** Products ticked Imlek that are not parcels (gift boxes, fruit), sold-out ones last. */
   giftBoxes: Product[];
-  /** Parcels marked for Imlek in Healthila OS. */
+  /** Parcels ticked Imlek. */
   imlekParcels: Product[];
-  /** All parcels in stock, shown while no parcel is marked for Imlek. */
+  /** All parcels in stock, for the other-occasions cards. */
   parcels: Product[];
-  /** In-stock jeruk, apel and pir by category. */
-  fruit: { category: string; meaning: string; items: Product[] }[];
   days: number | null;
 }) {
-  const hampers = imlekParcels.length ? imlekParcels : parcels;
-  const heroPhotos = [...giftBoxes.filter((p) => p.in_stock), ...imlekParcels, ...fruit.flatMap((f) => f.items.slice(0, 2)), ...giftBoxes]
+  const heroPhotos = [...giftBoxes.filter((p) => p.in_stock), ...imlekParcels.filter((p) => p.in_stock), ...giftBoxes, ...imlekParcels]
     .filter((p, i, all) => p.photo_url && all.indexOf(p) === i)
     .slice(0, 4);
 
@@ -139,68 +134,35 @@ export function ImlekLanding({
         <div className="mx-auto max-w-7xl px-4 py-16">
           <Ornament />
           <h2 className={`mt-3 text-center text-4xl font-extrabold sm:text-5xl ${imlekSerif.className}`} style={{ color: RED_DEEP }}>
-            Gift Box Imlek
+            Gift Box & Buah Imlek
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-center text-muted">
-            Gift box buah impor pilihan, diberi pita merah dan kartu ucapan Imlek sebelum diantar.
+            Buah impor pilihan dalam gift box, diberi pita merah dan kartu ucapan Imlek sebelum diantar.
           </p>
           {giftBoxes.length > 0 ? (
             <Grid products={giftBoxes} />
           ) : (
-            <Empty text="Lineup gift box Imlek 2027 sedang kami siapkan. Chat kami untuk pesan lebih dulu." />
+            <Empty text="Koleksi gift box Imlek 2027 sedang kami siapkan. Chat kami untuk pesan lebih dulu." />
           )}
         </div>
       </section>
 
       {/* Hampers & parcels */}
-      <section id="hampers" className="scroll-mt-28 bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-16">
-          <Ornament />
-          <h2 className={`mt-3 text-center text-4xl font-extrabold sm:text-5xl ${imlekSerif.className}`} style={{ color: RED_DEEP }}>
-            Hampers & Parcel Imlek
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-center text-muted">
-            {imlekParcels.length
-              ? "Rangkaian buah segar bernuansa merah-emas, untuk tampilan yang lebih besar."
-              : "Semua parcel bisa diberi pita merah dan kartu ucapan Imlek. Tulis permintaan Kakak di kartu ucapan atau catatan pesanan."}
-          </p>
-          {hampers.length > 0 ? <Grid products={hampers.slice(0, 8)} /> : <Empty text="Silakan rancang parcel sendiri atau chat kami." />}
-          <div className="mt-10 flex justify-center">
-            <Link href="/parcel/custom" className="flex h-12 items-center rounded-full px-7 font-bold text-white hover:brightness-110" style={{ background: RED }}>
-              <ShoppingBasket className="mr-2 h-5 w-5" />
-              Mau isi & budget sendiri? Rancang Parcel
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Lucky fruit */}
-      {fruit.some((f) => f.items.length) && (
-        <section style={{ background: IVORY }}>
+      {imlekParcels.length > 0 && (
+        <section id="hampers" className="scroll-mt-28 bg-white">
           <div className="mx-auto max-w-7xl px-4 py-16">
-            <h2 className={`text-center text-3xl font-extrabold sm:text-4xl ${imlekSerif.className}`} style={{ color: RED_DEEP }}>
-              Buah pembawa doa baik
+            <Ornament />
+            <h2 className={`mt-3 text-center text-4xl font-extrabold sm:text-5xl ${imlekSerif.className}`} style={{ color: RED_DEEP }}>
+              Hampers & Parcel Imlek
             </h2>
-            <p className="mx-auto mt-3 max-w-xl text-center text-muted">Stok hari ini, untuk melengkapi gift box atau sajian di rumah.</p>
-            {fruit
-              .filter((f) => f.items.length)
-              .map((f) => (
-                <div key={f.category} className="mt-10">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="text-xl font-extrabold text-ink">
-                      {f.category} <span className="ml-1 text-sm font-semibold" style={{ color: JADE }}>{f.meaning}</span>
-                    </h3>
-                    <Link href="/buah-segar" className="shrink-0 text-sm font-semibold underline" style={{ color: RED }}>
-                      Lihat semua
-                    </Link>
-                  </div>
-                  <div className="mt-4 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
-                    {f.items.slice(0, 4).map((p) => (
-                      <ProductCard key={p.id} product={p} />
-                    ))}
-                  </div>
-                </div>
-              ))}
+            <p className="mx-auto mt-3 max-w-xl text-center text-muted">Rangkaian buah segar bernuansa merah-emas, untuk tampilan yang lebih besar.</p>
+            <Grid products={imlekParcels} />
+            <div className="mt-10 flex justify-center">
+              <Link href="/parcel/custom" className="flex h-12 items-center rounded-full px-7 font-bold text-white hover:brightness-110" style={{ background: RED }}>
+                <ShoppingBasket className="mr-2 h-5 w-5" />
+                Mau isi & budget sendiri? Rancang Parcel
+              </Link>
+            </div>
           </div>
         </section>
       )}

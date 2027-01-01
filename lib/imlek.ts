@@ -23,23 +23,13 @@ export const imlekSeason = (now = Date.now()) =>
 
 export const imlekArrived = (now = Date.now()) => now >= Date.parse(IMLEK.at);
 
-const IMLEK_WORDS = /imlek|cny|lunar|gong\s*xi|gift\s*-?\s*box/i;
-
 /**
- * Imlek products come straight from Healthila OS, so the page follows the
- * catalog as it is updated: a category with "Imlek" in it (e.g. "Gift Box
- * Imlek", "Parcel Imlek"), the Imlek occasion tag, or a name with Imlek / CNY /
- * gift box in it.
+ * Imlek products are the ones ticked "Imlek" in Healthila OS › Produk › detail
+ * (products.web_occasions), any section: gift boxes, fruit, parcels. Nothing
+ * is guessed from names or categories, so the carousel and /imlek show exactly
+ * what is ticked.
  */
-export const isImlekProduct = (p: Product) =>
-  p.occasions.includes("imlek") || /imlek/i.test(p.category ?? "") || IMLEK_WORDS.test(p.name);
+export const isImlekProduct = (p: Product) => p.occasions.includes("imlek");
 
 /** Hampers and parcels for Imlek (section parcel). */
 export const isImlekParcel = (p: Product) => p.section === "parcel" && isImlekProduct(p);
-
-/** Fruit that carries a wish for the new year, from the live catalog categories. */
-export const LUCKY_FRUIT: { category: string; meaning: string }[] = [
-  { category: "Jeruk", meaning: "Rezeki & kelancaran" },
-  { category: "Apel", meaning: "Damai & keselamatan" },
-  { category: "Pir", meaning: "Manis & segar, favorit gift box" },
-];

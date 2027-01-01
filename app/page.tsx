@@ -22,7 +22,7 @@ import { waLink, type SectionKey } from "@/lib/site";
 import { Citrus, CupSoda, ShoppingBasket } from "lucide-react";
 import { DynIcon } from "@/lib/icons";
 import { isNatalParcel } from "@/lib/natal";
-import { IMLEK, imlekArrived, imlekSeason, isImlekProduct, LUCKY_FRUIT } from "@/lib/imlek";
+import { IMLEK, imlekArrived, imlekSeason, isImlekProduct } from "@/lib/imlek";
 import { imlekSerif } from "@/lib/imlek-font";
 
 export const revalidate = 3600;
@@ -269,21 +269,16 @@ const IMLEK_BADGE = "bg-[#e9c46a] text-[#5c0a14]";
 const IMLEK_CTA = "bg-[#e9c46a] text-[#5c0a14] hover:bg-[#f2d88f]";
 
 /**
- * Imlek 2027 cover and corporate slides. Photos come from the live catalog:
- * Imlek products first (gift boxes, Imlek hampers, see lib/imlek), topped up
- * with in-stock jeruk, apel and pir so the cover is never empty while the
- * Imlek catalog fills up.
+ * Imlek 2027 cover and corporate slides. Photos are the products ticked
+ * "Imlek" in Healthila OS (lib/imlek); a slide with fewer than two such photos
+ * stays hidden.
  */
 function imlekSlides(available: Product[]): HeroSlide[] {
   const toPhoto = (p: Product): HeroPhoto => ({ id: p.id, slug: p.slug, name: p.name, photo: p.photo_url! });
-  const withPhoto = available.filter((p) => p.photo_url);
-  const imlekItems = withPhoto.filter(isImlekProduct);
-  // One jeruk, one apel, one pir, then round again.
-  const byFruit = LUCKY_FRUIT.map(({ category }) => withPhoto.filter((p) => p.section === "buah" && p.category === category && !isImlekProduct(p)));
-  const fruit = [0, 1, 2].flatMap((i) => byFruit.flatMap((list) => (list[i] ? [list[i]] : [])));
-  const cover = [...imlekItems, ...fruit].slice(0, 4).map(toPhoto);
-  const parcels = withPhoto.filter((p) => p.section === "parcel");
-  const corporate = [...imlekItems, ...parcels.filter((p) => !isImlekProduct(p)), ...fruit].slice(0, 4).map(toPhoto);
+  const imlekItems = available.filter((p) => p.photo_url && isImlekProduct(p));
+  // Cover: gift boxes and fruit first; corporate: parcels first.
+  const cover = [...imlekItems.filter((p) => p.section !== "parcel"), ...imlekItems.filter((p) => p.section === "parcel")].slice(0, 4).map(toPhoto);
+  const corporate = [...imlekItems.filter((p) => p.section === "parcel"), ...imlekItems.filter((p) => p.section !== "parcel")].slice(0, 4).map(toPhoto);
   const arrived = imlekArrived();
   const greeting = {
     badge: "Gong Xi Fa Cai 2027",
