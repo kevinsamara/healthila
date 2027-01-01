@@ -70,7 +70,7 @@ export function ImlekLanding({
                 {days === 0 ? "Gong Xi Fa Cai! Selamat Tahun Baru Imlek" : `${days} hari lagi menuju Imlek · ${page.dateNote ?? ""}`}
               </p>
             )}
-            <h1 className={`mt-5 text-5xl leading-[1.05] font-extrabold sm:text-7xl ${imlekSerif.className}`}>
+            <h1 className={`mt-5 text-5xl leading-[1.05] font-extrabold sm:text-6xl ${imlekSerif.className}`}>
               Gift Box <span style={{ color: GOLD }}>Imlek</span> 2027
               <span className="mt-2 block font-sans text-2xl font-bold text-white/90 sm:text-3xl">Kirim ke Malang, pesan dari mana saja</span>
             </h1>

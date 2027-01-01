@@ -31,7 +31,7 @@ export type HeroSlide = {
   fireworks?: boolean;
   /** Hanging lanterns, gold clouds and a faint 福 behind the copy (Imlek). */
   lanterns?: boolean;
-  /** Extra classes for the heading (e.g. the Imlek serif face). */
+  /** Size and face of the heading; default text-5xl sm:text-7xl in the site font. */
   headingClass?: string;
   /** Cut-out person (transparent PNG/WebP) standing on the slide's bottom edge; photos become small floating cards. */
   model?: { src: string; alt: string; width: number; height: number };
@@ -114,7 +114,7 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
               >
                 <div className={s.model ? "md:pb-28" : undefined}>
                   <p className={`inline-block rounded-full px-3 py-1 text-xs font-bold tracking-wide uppercase ${s.badgeClass}`}>{copy.badge}</p>
-                  <h2 className={`mt-5 text-5xl leading-[1.05] font-extrabold sm:text-7xl ${s.headingClass ?? ""}`}>{copy.heading}</h2>
+                  <h2 className={`mt-5 leading-[1.05] font-extrabold ${s.headingClass ?? "text-5xl sm:text-7xl"}`}>{copy.heading}</h2>
                   {copy.text && <p className={`mt-5 max-w-md text-lg ${s.textClass}`}>{copy.text}</p>}
                   {s.countdown && at != null && !done && <Countdown at={at} now={now} label={s.countdown.label} />}
                   <div className="mt-8 flex flex-wrap gap-3">

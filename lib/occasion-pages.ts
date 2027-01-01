@@ -58,7 +58,7 @@ export const OCCASION_PAGES: OccasionPage[] = [
       { q: "Bisa pesan banyak untuk kantor atau klien?", a: "Bisa. Isi form Pesanan Korporat, tim kami kirim penawaran sesuai jumlah, lalu bantu atur kartu ucapan dengan nama perusahaan dan jadwal kirim ke tiap alamat." },
     ],
     date: "2027-02-06",
-    dateNote: "Sabtu, Tahun Kambing Api",
+    dateNote: "Sabtu 6 Februari 2027",
     gradient: "from-[#8b0000] via-[#c8102e] to-sun-400",
   },
   {
