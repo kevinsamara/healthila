@@ -81,6 +81,8 @@ export type PlaceOrderResult =
       code: string;
       customerStatus: "new" | "existing" | null;
       freeShippingMax: number | null;
+      /** Free ongkir Imlek applied (crm 0233). */
+      freeShippingImlek: boolean;
       webOrderNumber: number | null;
       /** Pay now with QRIS at /bayar/<code>?k=<key>. */
       qris: boolean;
@@ -211,6 +213,7 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
       code: res.code,
       customerStatus: res.customer_status ?? null,
       freeShippingMax: res.free_shipping_max ?? null,
+      freeShippingImlek: res.free_shipping_imlek === true,
       webOrderNumber: res.web_order_number ?? null,
       qris: input.payment === "qris",
       referral,
@@ -389,6 +392,12 @@ export async function confirmOnlyNames(productIds: string[]): Promise<string[]> 
 export async function hasNatalParcel(productIds: string[]): Promise<boolean> {
   const ids = new Set(productIds);
   return ids.size > 0 && (await getProducts()).some((p) => ids.has(p.id) && isNatalCategory(p.category));
+}
+
+/** Whether the cart has an Imlek product (free ongkir Imlek, crm 0233). */
+export async function hasImlekProduct(productIds: string[]): Promise<boolean> {
+  const ids = new Set(productIds);
+  return ids.size > 0 && (await getProducts()).some((p) => ids.has(p.id) && isImlekProduct(p));
 }
 
 /** Whether the cart has ANY parcel/hampers product (section = 'parcel' di CRM).

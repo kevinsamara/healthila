@@ -33,9 +33,10 @@ import {
 } from "@/lib/delivery";
 import { FREE_SHIPPING, waLink } from "@/lib/site";
 import { clearStoredReferral, readStoredReferral, storeReferral } from "@/lib/referral";
-import { applyRedeemToWebOrder, checkPreorderQuota, checkReferral, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasNatalParcel, hasParcelInCart, placeOrder, type PreorderQuotaHit } from "./actions";
+import { applyRedeemToWebOrder, checkPreorderQuota, checkReferral, checkVoucher, confirmOnlyNames, getCheckoutProfile, hasImlekProduct, hasNatalParcel, hasParcelInCart, placeOrder, type PreorderQuotaHit } from "./actions";
 import { CartRedeemBanner } from "./CartRedeemBanner";
 import { NATAL_FREE_DELIVERY, natalShippingDiscount } from "@/lib/natal";
+import { IMLEK_FREE_ONGKIR, imlekFreeOngkirOpen, imlekShippingDiscount } from "@/lib/imlek";
 import { type OngkirState, useOngkir } from "./useOngkir";
 import { useInstantRates } from "./useInstantRates";
 import type { InstantRateOption } from "./actions";
@@ -77,7 +78,7 @@ const JATIM_FLAT_FEE = 20000;
 const JATIM_MAX_WEIGHT_G = 10000;
 const JATIM_PROVINCE_KEYWORDS = /jawa timur|east java/i;
 const MALANG_CITY_KEYWORDS = /^(kota\s+)?malang(\s+city)?$|^malang\s+kabupaten$|^kabupaten\s+malang$/i;
-type Done = { tonight: string | null; code: string; customerStatus: "new" | "existing" | null; wa: string; freeShippingMax: number | null; waitlisted: string[]; referral: { ok: boolean; message: string } | null };
+type Done = { tonight: string | null; code: string; customerStatus: "new" | "existing" | null; wa: string; freeShippingMax: number | null; freeShippingImlek: boolean; waitlisted: string[]; referral: { ok: boolean; message: string } | null };
 type Profile = NonNullable<Awaited<ReturnType<typeof getCheckoutProfile>>>;
 export type BundleRule = {
   max_qty_per_customer: number | null;
@@ -155,6 +156,9 @@ export function CartView({ slots, holidays = [], bundleRules = {}, recs = [] }: 
   // Semangka/melon in the cart: weight per fruit varies, admin confirms first.
   const [confirmOnly, setConfirmOnly] = useState<string[]>([]);
   const [natal, setNatal] = useState(false);
+  // Gift box / parcel Imlek in the cart: free ongkir Imlek s.d. 10rb until 31 Jan (crm 0233).
+  const [imlekInCart, setImlekInCart] = useState(false);
+  const imlek = imlekInCart && imlekFreeOngkirOpen();
   // Cart berisi parcel/hampers? → ekspos panel pengirim/penerima + kartu ucapan
   // (section=='parcel' di CRM; selain Natal — menangkap semua hampers/parcel).
   const [cartHasParcel, setCartHasParcel] = useState(false);
@@ -164,6 +168,7 @@ export function CartView({ slots, holidays = [], bundleRules = {}, recs = [] }: 
     const ids = productIds ? productIds.split(",") : [];
     void confirmOnlyNames(ids).then((n) => live && setConfirmOnly(n)).catch(() => {});
     void hasNatalParcel(ids).then((n) => live && setNatal(n)).catch(() => {});
+    void hasImlekProduct(ids).then((n) => live && setImlekInCart(n)).catch(() => {});
     void hasParcelInCart(ids).then((n) => live && setCartHasParcel(n)).catch(() => {});
     return () => {
       live = false;
@@ -442,8 +447,9 @@ export function CartView({ slots, holidays = [], bundleRules = {}, recs = [] }: 
         code: res.code,
         customerStatus: res.customerStatus,
         freeShippingMax: res.freeShippingMax,
+        freeShippingImlek: res.freeShippingImlek,
         waitlisted: waitlistNames,
-        wa: waLink(buildMessage(snapshot, cartTotal(snapshot), { ...form, tonight }, res.code, res.freeShippingMax)),
+        wa: waLink(buildMessage(snapshot, cartTotal(snapshot), { ...form, tonight }, res.code, res.freeShippingMax, res.freeShippingImlek)),
       });
       clearCart();
     });
@@ -798,6 +804,7 @@ export function CartView({ slots, holidays = [], bundleRules = {}, recs = [] }: 
                 subtotal={total - (appliedVoucher?.discount ?? 0)}
                 freeLeft={profile?.freeShippingLeft}
                 natalDiscount={natal && !instant && !jatim ? natalShippingDiscount(form.date || nextDeliveryDate(), ongkir.loading ? null : ongkir.fee) : 0}
+                imlekDiscount={imlek && !instant && !jatim ? imlekShippingDiscount(ongkir.loading ? null : ongkir.fee) : 0}
               />
             </div>
             <VoucherField
@@ -900,7 +907,7 @@ export function CartView({ slots, holidays = [], bundleRules = {}, recs = [] }: 
                 </div>
               );
             })()}
-            {instant || jatim ? null : natal ? <NatalDeliveryNote /> : <FreeShippingNote left={profile?.freeShippingLeft} />}
+            {instant || jatim ? null : imlek ? <ImlekOngkirNote /> : natal ? <NatalDeliveryNote /> : <FreeShippingNote left={profile?.freeShippingLeft} />}
             <TotebagHint subtotal={total} />
 
             {error && (
@@ -1199,6 +1206,7 @@ function OngkirLines({
   subtotal,
   freeLeft,
   natalDiscount = 0,
+  imlekDiscount = 0,
 }: {
   mode?: "reguler" | "instant" | "jatim";
   /** Instant via an ojol app: ongkir is the app's tariff, confirmed by admin. */
@@ -1210,6 +1218,8 @@ function OngkirLines({
   freeLeft: number | null | undefined;
   /** Free delivery Natal; same 10rb cap as FREEONGKIR, never both. */
   natalDiscount?: number;
+  /** Free ongkir Imlek; same 10rb cap, never stacked. */
+  imlekDiscount?: number;
 }) {
   if (mode === "jatim")
     return (
@@ -1259,7 +1269,13 @@ function OngkirLines({
     );
   // Known FREEONGKIR eligibility only for signed-in buyers.
   const freeOngkir = freeLeft && freeLeft > 0 ? Math.min(ongkir.fee, FREE_SHIPPING.max) : 0;
-  const discount = Math.max(freeOngkir, natalDiscount);
+  const discount = Math.max(freeOngkir, natalDiscount, imlekDiscount);
+  const discountLabel =
+    imlekDiscount > 0 && imlekDiscount >= Math.max(freeOngkir, natalDiscount)
+      ? "Free ongkir Imlek"
+      : natalDiscount >= freeOngkir
+        ? "Free delivery Natal"
+        : "FREEONGKIR";
   return (
     <>
       <div className="flex justify-between">
@@ -1268,7 +1284,7 @@ function OngkirLines({
       </div>
       {discount > 0 && (
         <div className="flex justify-between text-leaf-700">
-          <span>{natalDiscount >= freeOngkir ? "Free delivery Natal" : "FREEONGKIR"}</span>
+          <span>{discountLabel}</span>
           <span className="font-semibold">−{rupiah(discount)}</span>
         </div>
       )}
@@ -1277,6 +1293,16 @@ function OngkirLines({
         <span className="text-xl font-extrabold text-leaf-900">{rupiah(subtotal + ongkir.fee - discount)}</span>
       </div>
     </>
+  );
+}
+
+/** Free ongkir Imlek hint, shown instead of FREEONGKIR when the cart has an Imlek product. */
+function ImlekOngkirNote() {
+  return (
+    <p className="mt-3 rounded-xl bg-[#fbf0e6] px-3 py-2 text-xs font-medium text-[#8e1620]">
+      <Truck className="mr-1 inline h-4 w-4 align-[-3px]" />
+      <b>FREE ONGKIR IMLEK s.d. {rupiah(IMLEK_FREE_ONGKIR.max)}</b> tanpa minimum belanja, untuk pesanan gift box &amp; hampers Imlek sampai {IMLEK_FREE_ONGKIR.lastDayLabel} (Kurir Healthila).
+    </p>
   );
 }
 
@@ -1360,7 +1386,7 @@ function OrderPlaced({ done }: { done: Done }) {
       {done.freeShippingMax ? (
         <p className="mt-4 rounded-2xl bg-lime-100 px-4 py-2.5 text-sm font-semibold text-leaf-900">
           <Truck className="mr-1.5 inline h-4 w-4 align-[-3px]" />
-          Pesanan ini dapat FREE ONGKIR s.d. {rupiah(done.freeShippingMax)}
+          Pesanan ini dapat FREE ONGKIR{done.freeShippingImlek ? " IMLEK" : ""} s.d. {rupiah(done.freeShippingMax)}
         </p>
       ) : null}
       <a
@@ -1638,7 +1664,7 @@ function SlotPicker({
   );
 }
 
-function buildMessage(items: CartItem[], total: number, f: Form, code: string | null, freeShippingMax: number | null = null) {
+function buildMessage(items: CartItem[], total: number, f: Form, code: string | null, freeShippingMax: number | null = null, freeShippingImlek = false) {
   const lines = items.map(
     (i) =>
       `• ${i.name}${i.variant ? ` (${i.variant})` : ""} — ${qtyLabel(i.qty, i.unitLabel)}${
@@ -1651,7 +1677,11 @@ function buildMessage(items: CartItem[], total: number, f: Form, code: string | 
     ...lines,
     "",
     `Subtotal: ${rupiah(total)}`,
-    freeShippingMax ? `🚚 Promo FREE ONGKIR s.d. ${rupiah(freeShippingMax)} (2× per bulan via website)` : null,
+    freeShippingMax
+      ? freeShippingImlek
+        ? `🧧 FREE ONGKIR IMLEK s.d. ${rupiah(freeShippingMax)}`
+        : `🚚 Promo FREE ONGKIR s.d. ${rupiah(freeShippingMax)} (2× per bulan via website)`
+      : null,
     "",
     `Nama: ${f.name.trim()}`,
     code ? null : `No. WhatsApp: ${f.phone.trim()}`,
