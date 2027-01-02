@@ -7,6 +7,7 @@ import { addItem } from "@/lib/cart";
 import { parcelStartPrice, sellUnit } from "@/lib/price";
 import { waLink } from "@/lib/site";
 import { fruitPortions } from "@/lib/confirm-only";
+import { isComingSoon } from "@/lib/imlek";
 import { Check, MessageCircle } from "lucide-react";
 
 /** Card-level add button: one tap for single-option products, otherwise opens the product page. */
@@ -14,6 +15,20 @@ export function QuickAdd({ product }: { product: Product }) {
   const [added, setAdded] = useState(false);
   // min-h + text-center: a label that wraps on narrow cards (or enlarged in-app browser text) stays centred and inside the pill.
   const base = "flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full px-3 py-2 text-center text-sm leading-tight font-bold transition";
+
+  if (isComingSoon(product)) {
+    // Imlek product without a price yet: ask or pre-order on WhatsApp.
+    return (
+      <a
+        href={waLink(`Halo Healthila, saya mau tanya ${product.name} (coming soon). Kapan tersedia?`)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`${base} bg-[#8e1620] text-white hover:brightness-110`}
+      >
+        Tanya via WA
+      </a>
+    );
+  }
 
   if (!product.in_stock) {
     return <span className={`${base} cursor-not-allowed bg-black/5 text-muted`}>Stok habis</span>;

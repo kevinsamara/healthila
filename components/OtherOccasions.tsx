@@ -3,12 +3,13 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { Product } from "@/lib/catalog";
 import { isNatalParcel } from "@/lib/natal";
+import { isImlekParcel } from "@/lib/imlek";
 import { daysUntil, OCCASION_PAGES } from "@/lib/occasion-pages";
 import { OCCASIONS } from "@/lib/occasions";
 
 /** Parcels that make up a moment's own collection on /hampers/[momen]. */
 function collectionOf(key: string, parcels: Product[]) {
-  return parcels.filter((p) => (key === "natal" ? isNatalParcel(p) : p.occasions.includes(key)));
+  return parcels.filter((p) => (key === "natal" ? isNatalParcel(p) : key === "imlek" ? isImlekParcel(p) : p.occasions.includes(key)));
 }
 
 /**
@@ -38,7 +39,7 @@ export function OtherOccasions({ current, parcels }: { current?: string; parcels
           return (
             <Link
               key={page.key}
-              href={`/hampers/${page.key}`}
+              href={page.key === "imlek" ? "/imlek" : `/hampers/${page.key}`}
               className={`group relative block aspect-[16/10] overflow-hidden rounded-3xl bg-gradient-to-br ${page.gradient} text-white shadow-sm ring-1 ring-black/5 transition hover:-translate-y-1 hover:shadow-xl hover:shadow-leaf-900/15`}
             >
               {photo && (

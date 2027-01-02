@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { JsonLd } from "@/components/JsonLd";
 import { ProductCard } from "@/components/ProductCard";
 import { OtherOccasions } from "@/components/OtherOccasions";
@@ -27,6 +27,8 @@ export async function generateMetadata({ params }: PageProps<"/hampers/[momen]">
 export default async function OccasionLanding({ params }: PageProps<"/hampers/[momen]">) {
   const page = occasionPage((await params).momen);
   if (!page) notFound();
+  // Imlek has its own landing with gift boxes (app/imlek).
+  if (page.key === "imlek") permanentRedirect("/imlek");
 
   const parcels = (await getProducts()).filter((p) => p.section === "parcel" && p.in_stock);
   const days = page.date ? daysUntil(page.date) : null;

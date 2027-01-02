@@ -22,6 +22,8 @@ import { waLink, type SectionKey } from "@/lib/site";
 import { Citrus, CupSoda, ShoppingBasket } from "lucide-react";
 import { DynIcon } from "@/lib/icons";
 import { isNatalParcel } from "@/lib/natal";
+import { IMLEK, imlekArrived, imlekSeason, isImlekProduct } from "@/lib/imlek";
+import { imlekSerif } from "@/lib/imlek-font";
 
 export const revalidate = 3600;
 
@@ -96,7 +98,7 @@ export default async function Home() {
           fallback={[hotProducts.length && "Produk HOT", bundles.length && "Bundling hemat"].filter(Boolean).join(" & ")}
         />
       )}
-      <HeroCarousel slides={heroSlides(available, slideRows, bundles)} />
+      <HeroCarousel slides={heroSlides(available, slideRows, bundles, all)} />
 
       {/* Category banners */}
       <section className="mx-auto max-w-7xl px-4 py-16">
@@ -183,7 +185,7 @@ function pick(base: Product[], priority: Product[], n: number) {
 }
 
 /** Hero slides, each with its own photos; Healthila OS › Carousel Beranda picks which show and their order. */
-function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[]): HeroSlide[] {
+function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[], all: Product[] = available): HeroSlide[] {
   const photos = (keys: SectionKey[]): HeroPhoto[] =>
     available
       .filter((p) => keys.includes(p.section) && p.photo_url)
@@ -253,10 +255,76 @@ function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[
   });
   // Never an empty cover, even if the visible slides have no photos.
   const base = shown.length ? shown : slides.filter((sl) => sl.key === "parcel");
-  if (!newYearSeason()) return base;
-  // Tahun Baru: its slides go first and the Natal slide steps aside (lib/new-year).
+  // Imlek (lib/imlek) leads from the campaign launch; Tahun Baru (lib/new-year)
+  // follows while its window lasts. Either one sends the Natal slide away.
+  // Imlek gift boxes are often pre-order (stock 0), so sold-out and coming-soon ones still show here.
+  const imlek = imlekSeason() ? imlekSlides(all) : [];
   const nonNatal = parcels.filter((p) => !natal.includes(p.id));
-  return [...newYearSlides(available.filter((p) => nonNatal.some((n) => n.id === p.id)), nonNatal, bundles), ...base.filter((sl) => sl.key !== "natal")];
+  const newYear = newYearSeason() ? newYearSlides(available.filter((p) => nonNatal.some((n) => n.id === p.id)), nonNatal, bundles) : [];
+  if (!imlek.length && !newYear.length) return base;
+  return [...imlek, ...newYear, ...base.filter((sl) => sl.key !== "natal")];
+}
+
+const IMLEK_BG = "bg-gradient-to-br from-[#6d0f18] via-[#8e1620] to-[#a51d26]";
+const IMLEK_BADGE = "bg-[#e9c46a] text-[#5c0a14]";
+const IMLEK_CTA = "bg-[#e9c46a] text-[#5c0a14] hover:bg-[#f2d88f]";
+
+/**
+ * Imlek 2027 cover and corporate slides. Photos are the products ticked
+ * "Imlek" in Healthila OS (lib/imlek); a slide with fewer than two such photos
+ * stays hidden.
+ */
+function imlekSlides(products: Product[]): HeroSlide[] {
+  const toPhoto = (p: Product): HeroPhoto => ({ id: p.id, slug: p.slug, name: p.name, photo: p.photo_url! });
+  const imlekItems = products.filter((p) => p.photo_url && isImlekProduct(p)).sort((a, b) => Number(b.in_stock) - Number(a.in_stock));
+  // Cover: gift boxes and fruit first; corporate: parcels first.
+  const cover = [...imlekItems.filter((p) => p.section !== "parcel"), ...imlekItems.filter((p) => p.section === "parcel")].slice(0, 4).map(toPhoto);
+  const corporate = [...imlekItems.filter((p) => p.section === "parcel"), ...imlekItems.filter((p) => p.section !== "parcel")].slice(0, 4).map(toPhoto);
+  const arrived = imlekArrived();
+  const greeting = {
+    badge: "Gong Xi Fa Cai 2027",
+    heading: "Selamat Tahun Baru Imlek 2578.",
+    text: "Semoga tahun Kambing Api membawa kesehatan dan rezeki yang lancar. Terima kasih sudah memilih Healthila.",
+  };
+  const slides: HeroSlide[] = [
+    {
+      key: "imlek",
+      bg: IMLEK_BG,
+      ...(arrived
+        ? greeting
+        : {
+            badge: "Gift Box Imlek 2027 · Healthila Malang",
+            heading: "Kirim gift box Imlek ke Malang, pesan dari mana saja.",
+            text: "Apel, pir, dan jeruk mandarin pilihan, lengkap dengan pita merah dan kartu ucapan Imlek gratis. Dipilih dan diantar tim kami di Malang.",
+          }),
+      badgeClass: IMLEK_BADGE,
+      textClass: "text-white/85",
+      headingClass: `text-4xl sm:text-6xl ${imlekSerif.className}`,
+      cta: { href: "/imlek", label: "Lihat Gift Box Imlek", className: IMLEK_CTA },
+      secondary: { href: "/korporat", label: "Pesan untuk Kantor" },
+      whatsapp: waLink("Halo Healthila, saya mau kirim gift box Imlek ke Malang"),
+      photos: cover,
+      lanterns: true,
+      countdown: arrived ? undefined : { at: IMLEK.at, label: "Menuju Imlek, Sabtu 6 Februari 2027", done: greeting },
+    },
+    {
+      key: "imlek-korporat",
+      bg: IMLEK_BG,
+      badge: "Hadiah Imlek untuk klien & karyawan",
+      badgeClass: IMLEK_BADGE,
+      heading: "Satu pesanan, banyak penerima di Malang.",
+      text: "Kartu ucapan bisa memakai nama perusahaan, dan tim kami bantu atur isi serta jadwal kirim ke setiap alamat.",
+      textClass: "text-white/85",
+      headingClass: `text-4xl sm:text-6xl ${imlekSerif.className}`,
+      cta: { href: "/korporat", label: "Isi Form Korporat", className: IMLEK_CTA },
+      secondary: { href: "/imlek", label: "Lihat Gift Box" },
+      whatsapp: waLink("Halo Healthila, saya mau pesan gift box Imlek untuk kantor"),
+      photos: corporate,
+      lanterns: true,
+    },
+  ];
+  // Same rule as the CRM slides: a slide needs at least two photos.
+  return slides.filter((sl) => sl.photos.length >= 2);
 }
 
 const PARCEL_FLOOR = 50_000;
