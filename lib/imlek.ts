@@ -3,16 +3,16 @@ import { displayPrice } from "./price";
 
 /**
  * Imlek 2027 (Sabtu 6 Feb 2027, tahun Kambing Api). The Imlek slides lead the
- * home carousel from the campaign launch (`from`, 6 Jan) until a few days after
+ * home carousel from `from` (2 Jan, Kevin: "jadi utama di beranda mulai hari ini") until a few days after
  * Imlek (`to`), and the Natal slide steps aside. On `at` the countdown slide
  * turns into a Gong Xi Fa Cai greeting. Outside the window the carousel is
  * exactly as Healthila OS › Carousel Beranda sets it.
  *
- * Vercel preview deployments always show the Imlek slides so they can be
- * checked before 6 Jan; production follows the dates.
+ * Vercel preview deployments always show the Imlek slides; production follows
+ * the dates.
  */
 export const IMLEK = {
-  from: "2027-01-06T00:00:00+07:00",
+  from: "2027-01-02T00:00:00+07:00",
   at: "2027-02-06T00:00:00+07:00",
   to: "2027-02-09T00:00:00+07:00",
 } as const;

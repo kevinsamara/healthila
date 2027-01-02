@@ -31,6 +31,8 @@ export type HeroSlide = {
   fireworks?: boolean;
   /** Hanging lanterns, gold clouds and a faint 福 behind the copy (Imlek). */
   lanterns?: boolean;
+  /** Drawn Imlek gift box in the photo column, used while the slide has fewer than two photos. */
+  giftArt?: boolean;
   /** Size and face of the heading; default text-5xl sm:text-7xl in the site font. */
   headingClass?: string;
   /** Cut-out person (transparent PNG/WebP) standing on the slide's bottom edge; photos become small floating cards. */
@@ -143,6 +145,8 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
 
                 {s.model ? (
                   <ModelScene model={s.model} photos={photos.slice(0, 2)} priority={si === 0} />
+                ) : s.giftArt && photos.length < 2 ? (
+                  <ImlekGiftArt />
                 ) : photos.length > 0 && (
                   <div className="grid grid-cols-2 gap-4 pb-8">
                     {photos.map((p, i) => (
@@ -421,6 +425,49 @@ function ImlekDecor() {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Drawn gift box for the Imlek cover while no Imlek product has photos yet:
+ * lacquer-red box, gold ribbon and bow, apples and a mandarin on top, and a
+ * gold tag with 福 (fu, good fortune).
+ */
+function ImlekGiftArt() {
+  return (
+    <div aria-hidden className="relative mx-auto w-full max-w-md pb-8">
+      <span className="absolute inset-x-10 bottom-6 h-10 rounded-full bg-black/30 blur-2xl" />
+      <svg viewBox="0 0 400 360" className="relative w-full drop-shadow-[0_18px_30px_rgba(0,0,0,0.35)]">
+        <circle cx="128" cy="118" r="44" fill="#d7261e" />
+        <ellipse cx="114" cy="104" rx="12" ry="18" fill="#fff" opacity=".2" />
+        <path d="M128 76q4-16 14-22" stroke="#5c3a1a" strokeWidth="5" strokeLinecap="round" fill="none" />
+        <path d="M142 58q20-6 30 6-18 10-30-6Z" fill="#4f8a3a" />
+        <circle cx="272" cy="118" r="44" fill="#c81f2a" />
+        <ellipse cx="258" cy="104" rx="12" ry="18" fill="#fff" opacity=".2" />
+        <path d="M272 76q-2-16-10-24" stroke="#5c3a1a" strokeWidth="5" strokeLinecap="round" fill="none" />
+        <circle cx="200" cy="104" r="50" fill="#f29a1f" />
+        <ellipse cx="184" cy="88" rx="13" ry="20" fill="#fff" opacity=".22" />
+        <circle cx="200" cy="56" r="5" fill="#8a5a1a" />
+        <path d="M204 54q18-14 34-6-14 16-34 6Z" fill="#4f8a3a" />
+        <rect x="52" y="150" width="296" height="40" rx="10" fill="#a8141f" />
+        <rect x="70" y="186" width="260" height="154" rx="14" fill="#8e1620" />
+        <path d="M70 212h260" stroke="#5c0a14" strokeWidth="2" opacity=".5" />
+        <rect x="186" y="150" width="28" height="190" fill="#e9c46a" />
+        <rect x="52" y="160" width="296" height="12" fill="#e9c46a" opacity=".9" />
+        <path d="M200 156q-46-40-66-14 0 24 66 14Z" fill="#e9c46a" />
+        <path d="M200 156q46-40 66-14 0 24-66 14Z" fill="#e9c46a" />
+        <path d="M200 156q-26-22-40-10M200 156q26-22 40-10" stroke="#c9a24a" strokeWidth="3" fill="none" />
+        <circle cx="200" cy="156" r="12" fill="#f2d88f" />
+        <path d="M200 166l-20 44M200 166l20 44" stroke="#e9c46a" strokeWidth="10" strokeLinecap="round" />
+        <g transform="rotate(-8 292 266)">
+          <path d="M240 236l26-10 56 0 0 80-82 0Z" fill="#e9c46a" />
+          <circle cx="252" cy="246" r="4" fill="#8e1620" />
+          <rect x="268" y="236" width="46" height="60" rx="4" fill="none" stroke="#8e1620" strokeWidth="2" />
+          <text x="291" y="279" textAnchor="middle" fontSize="38" fontWeight="700" fill="#8e1620" fontFamily="serif">福</text>
+        </g>
+        <path d="M96 232q14 10 0 20M96 272q14 10 0 20" stroke="#e9c46a" strokeWidth="3" fill="none" opacity=".6" />
+      </svg>
     </div>
   );
 }

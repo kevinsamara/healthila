@@ -271,8 +271,9 @@ const IMLEK_CTA = "bg-[#e9c46a] text-[#5c0a14] hover:bg-[#f2d88f]";
 
 /**
  * Imlek 2027 cover and corporate slides. Photos are the products ticked
- * "Imlek" in Healthila OS (lib/imlek); a slide with fewer than two such photos
- * stays hidden.
+ * "Imlek" in Healthila OS (lib/imlek). The cover slide always shows, with a
+ * drawn gift box until at least two Imlek products have photos (Kevin wants
+ * Imlek leading the home page from 2 Jan); the corporate slide needs two photos.
  */
 function imlekSlides(products: Product[]): HeroSlide[] {
   const toPhoto = (p: Product): HeroPhoto => ({ id: p.id, slug: p.slug, name: p.name, photo: p.photo_url! });
@@ -305,6 +306,7 @@ function imlekSlides(products: Product[]): HeroSlide[] {
       whatsapp: waLink("Halo Healthila, saya mau kirim gift box Imlek ke Malang"),
       photos: cover,
       lanterns: true,
+      giftArt: true,
       countdown: arrived ? undefined : { at: IMLEK.at, label: "Menuju Imlek, Sabtu 6 Februari 2027", done: greeting },
     },
     {
@@ -323,8 +325,8 @@ function imlekSlides(products: Product[]): HeroSlide[] {
       lanterns: true,
     },
   ];
-  // Same rule as the CRM slides: a slide needs at least two photos.
-  return slides.filter((sl) => sl.photos.length >= 2);
+  // Same rule as the CRM slides (two photos), except the cover, which has the drawn gift box.
+  return slides.filter((sl) => sl.giftArt || sl.photos.length >= 2);
 }
 
 const PARCEL_FLOOR = 50_000;
