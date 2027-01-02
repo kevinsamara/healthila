@@ -47,12 +47,12 @@ export const OCCASION_PAGES: OccasionPage[] = [
   },
   {
     key: "imlek",
-    title: "Gift Box & Parcel Imlek Malang 2027 · Kirim ke Malang",
+    title: "Gift Box & Parcel Imlek 2027 · Healthila Malang, Kirim ke Mana Saja",
     h1: "Gift Box Imlek",
-    description: "Gift box & parcel buah Imlek 2027 di Malang: apel, pir, jeruk mandarin pilihan dengan pita merah dan kartu ucapan Imlek gratis. Kirim ke Malang, pesan dari kota mana saja.",
-    intro: "Apel, pir, dan jeruk mandarin pilihan dalam gift box, lengkap dengan pita merah dan kartu ucapan Imlek gratis. Untuk keluarga, klien, dan rekan bisnis di Malang, dipesan dari mana saja.",
+    description: "Gift box & parcel buah Imlek 2027 dari Healthila Malang: apel, pir, jeruk mandarin pilihan dengan pita merah dan kartu ucapan Imlek gratis. Kirim ke mana saja, langsung ke alamat penerima.",
+    intro: "Apel, pir, dan jeruk mandarin pilihan dalam gift box, lengkap dengan pita merah dan kartu ucapan Imlek gratis. Untuk keluarga, klien, dan rekan bisnis, dikirim langsung ke alamat penerima di mana saja.",
     tips: [
-      { q: "Bisa pesan dari luar kota untuk dikirim ke Malang?", a: "Bisa. Di keranjang, centang \"Parcel/hampers untuk orang lain\", isi nama, nomor WhatsApp, dan alamat penerima, lalu tulis kartu ucapannya. Kurir kami menghubungi penerima saat sampai." },
+      { q: "Bisa kirim ke luar Malang?", a: "Bisa, gift box bisa dikirim ke mana saja. Di keranjang, centang \"Parcel/hampers untuk orang lain\", isi nama, nomor WhatsApp, dan alamat penerima, lalu tulis kartu ucapannya. Admin mengonfirmasi ongkir dan jadwal kirim lewat WhatsApp." },
       { q: "Kapan sebaiknya pesan gift box Imlek?", a: "Secepatnya. Slot kirim menjelang Imlek paling cepat penuh. Kalau kuota gift box untuk tanggal kirim pilihan Kakak sudah habis, keranjang memberi tahu sebelum Kakak memesan." },
       { q: "Buah apa yang cocok untuk Imlek?", a: "Jeruk mandarin melambangkan rezeki dan kelancaran, apel dimaknai sebagai kedamaian. Isi 8 sering dipilih karena angka 8 dianggap lambang kemakmuran." },
       { q: "Bisa pesan banyak untuk kantor atau klien?", a: "Bisa. Isi form Pesanan Korporat, tim kami kirim penawaran sesuai jumlah, lalu bantu atur kartu ucapan dengan nama perusahaan dan jadwal kirim ke tiap alamat." },

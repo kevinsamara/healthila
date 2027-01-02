@@ -15,14 +15,14 @@ const RED_DEEP = "#5c0a14";
 const GOLD = "#e9c46a";
 const IVORY = "#fbf5ea";
 
-const WA_TEXT = "Halo Healthila, saya mau kirim gift box Imlek ke Malang";
+const WA_TEXT = "Halo Healthila, saya mau kirim gift box Imlek";
 
 // Only what the site already does or Kevin already offers (ribbon and card).
 const PERKS = [
   { icon: Gift, title: "Pita merah & kartu Imlek gratis", text: "Di setiap gift box dan parcel." },
-  { icon: MapPin, title: "Kirim dari kota mana saja", text: "Isi data penerima di Malang, kami yang antar." },
+  { icon: MapPin, title: "Kirim ke mana saja", text: "Isi alamat penerima, kami yang atur pengirimannya." },
   { icon: Truck, title: "Link lacak via WhatsApp", text: "Pantau kurir Healthila sampai box diterima." },
-  { icon: ShoppingBasket, title: "Dipilih tim kami di Malang", text: "Buah dicek sebelum berangkat, bukan dikirim jauh." },
+  { icon: ShoppingBasket, title: "Dipilih tim kami di Malang", text: "Buah dicek dan dikemas rapi sebelum berangkat." },
 ];
 
 const STEPS = [
@@ -76,7 +76,7 @@ export function ImlekLanding({
             )}
             <h1 className={`mt-5 text-5xl leading-[1.05] font-extrabold sm:text-6xl ${imlekSerif.className}`}>
               Gift Box <span style={{ color: GOLD }}>Imlek</span> 2027
-              <span className="mt-2 block font-sans text-2xl font-bold text-white/90 sm:text-3xl">Kirim ke Malang, pesan dari mana saja</span>
+              <span className="mt-2 block font-sans text-2xl font-bold text-white/90 sm:text-3xl">Kirim ke mana saja, langsung ke penerima</span>
             </h1>
             <p className="mx-auto mt-5 max-w-xl text-lg text-white/85 md:mx-0">{page.intro}</p>
             <div className="mt-8 flex flex-wrap justify-center gap-3 md:justify-start">
@@ -188,7 +188,7 @@ export function ImlekLanding({
       <section className="bg-white">
         <div className="mx-auto max-w-7xl px-4 py-16">
           <h2 className={`text-center text-3xl font-extrabold sm:text-4xl ${imlekSerif.className}`} style={{ color: RED_DEEP }}>
-            Cara kirim gift box ke Malang
+            Cara kirim gift box Imlek
           </h2>
           <ol className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
             {STEPS.map(({ icon: Icon, title, text }, i) => (
@@ -211,7 +211,7 @@ export function ImlekLanding({
           {/* 喜气洋洋 (xǐ qì yáng yáng): full of joy. */}
           <Image src="/imlek/imlek-xiqiyangyang.webp" alt="喜气洋洋" width={306} height={1100} sizes="48px" className="h-36 w-auto shrink-0 md:h-40" />
           <div className="flex-1">
-            <h2 className={`text-2xl font-extrabold ${imlekSerif.className}`}>Kirim gift box Imlek ke banyak klien di Malang?</h2>
+            <h2 className={`text-2xl font-extrabold ${imlekSerif.className}`}>Kirim gift box Imlek ke banyak klien?</h2>
             <p className="mt-1 text-white/85">Satu pesanan untuk banyak alamat. Kartu ucapan bisa memakai nama perusahaan, dan tim kami bantu atur jadwal kirimnya.</p>
           </div>
           <Link href="/korporat" className="flex h-12 shrink-0 items-center rounded-full px-7 font-bold hover:brightness-105" style={{ background: GOLD, color: RED_DEEP }}>
