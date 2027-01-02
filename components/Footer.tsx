@@ -13,7 +13,7 @@ export function Footer() {
           <p className="sr-only">{site.tagline}</p>
           <Image src="/healthila-logo-lime.png" alt="" width={720} height={214} className="h-auto w-52" />
           <p className="mt-5 text-sm leading-relaxed text-leaf-100">
-            Toko buah & parcel buah di Malang. Buah segar, hampers, jus & dessert — delivery se-Malang, konfirmasi lewat WhatsApp.
+            Toko buah & parcel buah di Malang. Buah segar, hampers, jus & dessert, bisa dikirim ke mana saja. Konfirmasi lewat WhatsApp.
           </p>
         </div>
         <FooterCol
