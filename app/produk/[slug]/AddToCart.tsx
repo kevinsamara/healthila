@@ -11,6 +11,7 @@ import { waLink } from "@/lib/site";
 import { selectVariant, useSelectedVariant } from "@/lib/variant-store";
 import { fruitPortions, kgLabel, type FruitPortion } from "@/lib/confirm-only";
 import { isNatalCategory } from "@/lib/natal";
+import { isComingSoon } from "@/lib/imlek";
 import { MessageCircle } from "lucide-react";
 import { ParcelFillDialog, type ReadyFruit } from "./ParcelFill";
 
@@ -20,9 +21,30 @@ const BASE_PACKAGE = "Paket harga mulai";
 
 
 export function AddToCart({ product, fruits }: { product: Product; /** Parcels: ready fruit to pick the contents from. */ fruits?: ReadyFruit[] }) {
+  if (isComingSoon(product)) return <ComingSoon product={product} />;
   const portions = fruitPortions(product.id);
   if (portions) return <PortionAddToCart product={product} portions={portions} />;
   return <PackAddToCart product={product} fruits={fruits} />;
+}
+
+/** Imlek product without a price yet (lib/imlek): no cart, WhatsApp only. */
+function ComingSoon({ product }: { product: Product }) {
+  return (
+    <div className="mt-6">
+      <p className="mt-1 text-4xl font-extrabold text-[#8e1620]">Coming soon</p>
+      <div className="mt-6 rounded-3xl bg-white p-5 ring-1 ring-black/5">
+        <p className="text-sm text-muted">Segera hadir untuk Imlek 2027. Chat admin kami untuk info harga dan pesan lebih dulu.</p>
+        <a
+          href={waLink(`Halo Healthila, saya mau tanya ${product.name} (coming soon). Kapan tersedia?`)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-4 flex h-13 w-full items-center justify-center rounded-full bg-[#25D366] text-base font-bold text-white hover:brightness-95"
+        >
+          Tanya via WhatsApp
+        </a>
+      </div>
+    </div>
+  );
 }
 
 function PackAddToCart({ product, fruits }: { product: Product; fruits?: ReadyFruit[] }) {

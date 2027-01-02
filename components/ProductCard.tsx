@@ -5,6 +5,7 @@ import { flashSoon } from "@/lib/flash";
 import { FruitGlyph } from "@/lib/icons";
 import { rupiah } from "@/lib/format";
 import { cardUnit, displayPrice } from "@/lib/price";
+import { isComingSoon } from "@/lib/imlek";
 import { FlashSoonTag } from "./FlashSoon";
 import { QuickAdd } from "./QuickAdd";
 import { SalesBadge } from "./SalesBadge";
@@ -15,16 +16,23 @@ export function ProductCard({ product }: { product: Product }) {
   const blurb = shortBlurb(product.description);
   const unit = cardUnit(product);
   const soon = product.in_stock ? flashSoon(product) : null;
+  const comingSoon = isComingSoon(product);
 
   return (
     <div className="group flex h-full flex-col overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-black/5 transition hover:-translate-y-1 hover:shadow-xl hover:shadow-leaf-900/10">
       <Link href={`/produk/${product.slug}`} className="relative block aspect-square bg-leaf-50">
         <ProductImage product={product} sizes="(min-width: 1280px) 22vw, (min-width: 640px) 30vw, 50vw" />
         {soon && <FlashSoonTag startsAt={soon.starts_at} />}
-        {!product.in_stock && (
-          <span className="absolute inset-x-0 bottom-0 bg-ink/75 py-1.5 text-center text-xs font-bold tracking-wide text-white uppercase">
-            Stok habis
+        {comingSoon ? (
+          <span className="absolute inset-x-0 bottom-0 bg-[#8e1620]/90 py-1.5 text-center text-xs font-bold tracking-wide text-[#e9c46a] uppercase">
+            Coming soon
           </span>
+        ) : (
+          !product.in_stock && (
+            <span className="absolute inset-x-0 bottom-0 bg-ink/75 py-1.5 text-center text-xs font-bold tracking-wide text-white uppercase">
+              Stok habis
+            </span>
+          )
         )}
         <div className="absolute top-3 left-3 flex flex-wrap gap-1">
           <SalesBadge badge={product.sales_badge} />
@@ -51,7 +59,9 @@ export function ProductCard({ product }: { product: Product }) {
         {blurb && <p className="mt-1 line-clamp-2 text-xs text-muted sm:text-sm">{blurb}</p>}
 
         <div className="mt-auto pt-3">
-          {product.price_note ? (
+          {comingSoon ? (
+            <p className="font-bold text-[#8e1620]">Coming soon</p>
+          ) : product.price_note ? (
             <p className="font-bold text-leaf-700">{product.price_note}</p>
           ) : price != null ? (
             <p className="flex flex-wrap items-baseline gap-x-1.5">
@@ -90,12 +100,12 @@ export function ProductImage({ product, sizes, priority }: { product: Product; s
         fill
         sizes={sizes}
         priority={priority}
-        className={`object-cover transition duration-500 group-hover:scale-105 ${product.in_stock ? "" : "opacity-50 grayscale"}`}
+        className={`object-cover transition duration-500 group-hover:scale-105 ${product.in_stock || isComingSoon(product) ? "" : "opacity-50 grayscale"}`}
       />
     );
   }
   return (
-    <div className={`flex h-full items-center justify-center ${product.in_stock ? "" : "opacity-50 grayscale"}`}>
+    <div className={`flex h-full items-center justify-center ${product.in_stock || isComingSoon(product) ? "" : "opacity-50 grayscale"}`}>
       <span className="flex aspect-square w-1/2 items-center justify-center rounded-full bg-leaf-100/70 text-leaf-700">
         <FruitGlyph hints={[product.product_group, product.category, product.name]} className="h-1/2 w-1/2" strokeWidth={1.5} />
       </span>

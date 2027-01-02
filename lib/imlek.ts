@@ -1,4 +1,5 @@
 import type { Product } from "./catalog";
+import { displayPrice } from "./price";
 
 /**
  * Imlek 2027 (Sabtu 6 Feb 2027, tahun Kambing Api). The Imlek slides lead the
@@ -24,12 +25,19 @@ export const imlekSeason = (now = Date.now()) =>
 export const imlekArrived = (now = Date.now()) => now >= Date.parse(IMLEK.at);
 
 /**
- * Imlek products are the ones ticked "Imlek" in Healthila OS › Produk › detail
- * (products.web_occasions), any section: gift boxes, fruit, parcels. Nothing
- * is guessed from names or categories, so the carousel and /imlek show exactly
- * what is ticked.
+ * Imlek products: ticked "Imlek" in Healthila OS › Produk › detail
+ * (products.web_occasions), or with "Imlek" in the product name, which counts
+ * as ticked automatically (Kevin, 2 Jan 2027). Any section: gift boxes, fruit,
+ * parcels. Categories are not looked at.
  */
-export const isImlekProduct = (p: Product) => p.occasions.includes("imlek");
+export const isImlekProduct = (p: Product) => p.occasions.includes("imlek") || /\bimlek\b/i.test(p.name);
+
+/**
+ * An Imlek product without any price yet shows as "Coming soon" (card, product
+ * page, carousel) and can only be asked about on WhatsApp.
+ */
+export const isComingSoon = (p: Product) =>
+  isImlekProduct(p) && displayPrice(p).price == null && !p.price_note && !p.from_price && !p.start_price;
 
 /** Hampers and parcels for Imlek (section parcel). */
 export const isImlekParcel = (p: Product) => p.section === "parcel" && isImlekProduct(p);
