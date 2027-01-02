@@ -8,7 +8,8 @@
 export const NEW_YEAR = {
   from: "2026-12-26T00:00:00+07:00",
   at: "2027-01-01T00:00:00+07:00",
-  to: "2027-01-08T00:00:00+07:00",
+  // Kevin, 2 Jan 2027: hide all Tahun Baru slides (was 8 Jan).
+  to: "2027-01-02T00:00:00+07:00",
 } as const;
 
 export const newYearSeason = (now = Date.now()) => now >= Date.parse(NEW_YEAR.from) && now < Date.parse(NEW_YEAR.to);

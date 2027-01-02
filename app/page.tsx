@@ -249,16 +249,23 @@ function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[
       photos: photos(["jus", "dessert"]),
     },
   ];
+  // Imlek slides are built-ins too ("imlek", "imlek-korporat"), so Healthila OS
+  // › Carousel Beranda lists, orders and hides them like the others.
+  // Imlek gift boxes are often pre-order (stock 0), so sold-out and coming-soon ones still show.
+  const imlekBuiltIns = imlekSlides(all);
+  slides.push(...imlekBuiltIns);
   const shown = rows.flatMap((row) => {
     const sl = applyContent(slides, row);
-    return sl && sl.photos.length >= 2 ? [sl] : [];
+    // A slide needs two photos; the Imlek cover has its drawn gift box instead.
+    return sl && (sl.photos.length >= 2 || sl.giftArt) ? [sl] : [];
   });
   // Never an empty cover, even if the visible slides have no photos.
   const base = shown.length ? shown : slides.filter((sl) => sl.key === "parcel");
-  // Imlek (lib/imlek) leads from the campaign launch; Tahun Baru (lib/new-year)
-  // follows while its window lasts. Either one sends the Natal slide away.
-  // Imlek gift boxes are often pre-order (stock 0), so sold-out and coming-soon ones still show here.
-  const imlek = imlekSeason() ? imlekSlides(all) : [];
+  // Once the CRM has Imlek rows, the carousel is exactly what the CRM shows.
+  if (rows.some((r) => (r.theme ?? r.key).startsWith("imlek"))) return base;
+  // Until then: Imlek (lib/imlek) leads during its campaign and the Natal slide
+  // steps aside; Tahun Baru (lib/new-year) follows while its window lasts.
+  const imlek = imlekSeason() ? imlekBuiltIns.filter((sl) => sl.photos.length >= 2 || sl.giftArt) : [];
   const nonNatal = parcels.filter((p) => !natal.includes(p.id));
   const newYear = newYearSeason() ? newYearSlides(available.filter((p) => nonNatal.some((n) => n.id === p.id)), nonNatal, bundles) : [];
   if (!imlek.length && !newYear.length) return base;
@@ -267,6 +274,14 @@ function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[
 
 const IMLEK_BG = "bg-gradient-to-br from-[#6d0f18] via-[#8e1620] to-[#a51d26]";
 const IMLEK_BADGE = "bg-[#e9c46a] text-[#5c0a14]";
+/** Kevin's Imlek 2027 artwork (public/imlek), backgrounds made transparent. */
+const IMLEK_ART = {
+  year: { src: "/imlek/imlek-2027-kambing.webp", alt: "2027, tahun Kambing", width: 1400, height: 554 },
+  goat: { src: "/imlek/imlek-kambing-api.webp", alt: "", width: 1000, height: 1064 },
+  // 喜气洋洋 (xǐ qì yáng yáng): full of joy.
+  couplet: { src: "/imlek/imlek-xiqiyangyang.webp", alt: "喜气洋洋", width: 306, height: 1100 },
+};
+
 const IMLEK_CTA = "bg-[#e9c46a] text-[#5c0a14] hover:bg-[#f2d88f]";
 
 /**
@@ -307,6 +322,8 @@ function imlekSlides(products: Product[]): HeroSlide[] {
       photos: cover,
       lanterns: true,
       giftArt: true,
+      emblem: IMLEK_ART.year,
+      overlay: { ...IMLEK_ART.goat, className: "-bottom-6 -left-6 w-32 sm:w-44 md:-bottom-10 md:-left-16 md:w-60" },
       countdown: arrived ? undefined : { at: IMLEK.at, label: "Menuju Imlek, Sabtu 6 Februari 2027", done: greeting },
     },
     {
@@ -323,10 +340,11 @@ function imlekSlides(products: Product[]): HeroSlide[] {
       whatsapp: waLink("Halo Healthila, saya mau pesan gift box Imlek untuk kantor"),
       photos: corporate,
       lanterns: true,
+      overlay: { ...IMLEK_ART.couplet, className: "-top-4 -left-3 w-16 sm:w-20 md:-left-12 md:w-24" },
     },
   ];
-  // Same rule as the CRM slides (two photos), except the cover, which has the drawn gift box.
-  return slides.filter((sl) => sl.giftArt || sl.photos.length >= 2);
+  // The caller applies the two-photo rule (the cover has its drawn gift box).
+  return slides;
 }
 
 const PARCEL_FLOOR = 50_000;

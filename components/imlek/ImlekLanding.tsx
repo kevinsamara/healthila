@@ -60,6 +60,15 @@ export function ImlekLanding({
         <HeroDecor />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 pt-14 pb-20 md:grid-cols-2 md:pt-20 md:pb-28">
           <div className="text-center md:text-left">
+            <Image
+              src="/imlek/imlek-2027-kambing.webp"
+              alt="2027, tahun Kambing"
+              width={1400}
+              height={554}
+              priority
+              sizes="(min-width: 640px) 340px, 240px"
+              className="mx-auto mb-6 h-24 w-auto drop-shadow-[0_4px_10px_rgba(0,0,0,0.3)] sm:h-32 md:mx-0"
+            />
             {days != null && days >= 0 && (
               <p className="inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-bold" style={{ background: GOLD, color: RED_DEEP }}>
                 {days === 0 ? "Gong Xi Fa Cai! Selamat Tahun Baru Imlek" : `${days} hari lagi menuju Imlek · ${page.dateNote ?? ""}`}
@@ -91,6 +100,14 @@ export function ImlekLanding({
 
           {heroPhotos.length > 0 && (
             <div className="relative mx-auto grid w-full max-w-md grid-cols-2 gap-4">
+              <Image
+                src="/imlek/imlek-kambing-api.webp"
+                alt=""
+                width={1000}
+                height={1064}
+                sizes="(min-width: 768px) 240px, 150px"
+                className="pointer-events-none absolute -bottom-10 -left-8 z-10 h-auto w-32 drop-shadow-[0_10px_18px_rgba(0,0,0,0.35)] sm:w-40 md:-bottom-14 md:-left-20 md:w-56"
+              />
               {heroPhotos.map((p, i) => (
                 <Link
                   key={p.id}
@@ -191,7 +208,8 @@ export function ImlekLanding({
       {/* Corporate */}
       <section id="korporat" className="relative overflow-hidden text-white" style={{ background: `linear-gradient(90deg, ${RED_DEEP}, ${RED})` }}>
         <div className="relative mx-auto flex max-w-7xl flex-col items-center gap-5 px-4 py-12 text-center md:flex-row md:text-left">
-          <Building2 className="h-12 w-12 shrink-0" style={{ color: GOLD }} />
+          {/* 喜气洋洋 (xǐ qì yáng yáng): full of joy. */}
+          <Image src="/imlek/imlek-xiqiyangyang.webp" alt="喜气洋洋" width={306} height={1100} sizes="48px" className="h-36 w-auto shrink-0 md:h-40" />
           <div className="flex-1">
             <h2 className={`text-2xl font-extrabold ${imlekSerif.className}`}>Kirim gift box Imlek ke banyak klien di Malang?</h2>
             <p className="mt-1 text-white/85">Satu pesanan untuk banyak alamat. Kartu ucapan bisa memakai nama perusahaan, dan tim kami bantu atur jadwal kirimnya.</p>
@@ -259,6 +277,8 @@ function Empty({ text }: { text: string }) {
 function HeroDecor() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* 喜气洋洋 (xǐ qì yáng yáng) hanging on the left edge, wide screens only. */}
+      <Image src="/imlek/imlek-xiqiyangyang.webp" alt="" width={306} height={1100} sizes="100px" className="absolute top-1/2 left-4 hidden h-[24rem] w-auto -translate-y-1/2 opacity-90 2xl:block" />
       <span className="absolute -top-40 -right-40 h-[36rem] w-[36rem] rounded-full bg-[#e9c46a]/15 blur-3xl" />
       <span className="absolute -bottom-10 -left-6 font-serif text-[14rem] leading-none font-bold text-[#e9c46a]/[0.07] select-none md:text-[22rem]">福</span>
       <svg viewBox="0 0 120 48" className="absolute top-10 right-[8%] hidden w-44 text-[#e9c46a]/25 md:block" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">

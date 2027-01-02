@@ -31,6 +31,10 @@ export type HeroSlide = {
   fireworks?: boolean;
   /** Hanging lanterns, gold clouds and a faint 福 behind the copy (Imlek). */
   lanterns?: boolean;
+  /** Artwork above the badge (e.g. the Imlek "2027" goat). */
+  emblem?: { src: string; alt: string; width: number; height: number };
+  /** Artwork overlapping the photo grid; `className` positions and sizes it. */
+  overlay?: { src: string; alt: string; width: number; height: number; className: string };
   /** Drawn Imlek gift box in the photo column, used while the slide has fewer than two photos. */
   giftArt?: boolean;
   /** Size and face of the heading; default text-5xl sm:text-7xl in the site font. */
@@ -115,6 +119,17 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
                 }`}
               >
                 <div className={s.model ? "md:pb-28" : undefined}>
+                  {s.emblem && (
+                    <Image
+                      src={s.emblem.src}
+                      alt={s.emblem.alt}
+                      width={s.emblem.width}
+                      height={s.emblem.height}
+                      priority={si === 0}
+                      sizes="(min-width: 640px) 300px, 200px"
+                      className="mb-5 h-20 w-auto drop-shadow-[0_4px_10px_rgba(0,0,0,0.3)] sm:h-28"
+                    />
+                  )}
                   <p className={`inline-block rounded-full px-3 py-1 text-xs font-bold tracking-wide uppercase ${s.badgeClass}`}>{copy.badge}</p>
                   <h2 className={`mt-5 leading-[1.05] font-extrabold ${s.headingClass ?? "text-5xl sm:text-7xl"}`}>{copy.heading}</h2>
                   {copy.text && <p className={`mt-5 max-w-md text-lg ${s.textClass}`}>{copy.text}</p>}
@@ -148,7 +163,17 @@ export function HeroCarousel({ slides: initial }: { slides: HeroSlide[] }) {
                 ) : s.giftArt && photos.length < 2 ? (
                   <ImlekGiftArt />
                 ) : photos.length > 0 && (
-                  <div className="grid grid-cols-2 gap-4 pb-8">
+                  <div className="relative grid grid-cols-2 gap-4 pb-8">
+                    {s.overlay && (
+                      <Image
+                        src={s.overlay.src}
+                        alt={s.overlay.alt}
+                        width={s.overlay.width}
+                        height={s.overlay.height}
+                        sizes="(min-width: 768px) 260px, 160px"
+                        className={`pointer-events-none absolute z-10 h-auto drop-shadow-[0_10px_18px_rgba(0,0,0,0.35)] ${s.overlay.className}`}
+                      />
+                    )}
                     {photos.map((p, i) => (
                       <Link
                         key={p.id}
