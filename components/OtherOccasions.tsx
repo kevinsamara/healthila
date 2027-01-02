@@ -1,27 +1,35 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import type { Product } from "@/lib/catalog";
+import { getProducts, type Product } from "@/lib/catalog";
 import { isNatalParcel } from "@/lib/natal";
-import { isImlekParcel } from "@/lib/imlek";
+import { imlekSeason, isImlekProduct } from "@/lib/imlek";
 import { daysUntil, OCCASION_PAGES } from "@/lib/occasion-pages";
 import { OCCASIONS } from "@/lib/occasions";
 
-/** Parcels that make up a moment's own collection on /hampers/[momen]. */
-function collectionOf(key: string, parcels: Product[]) {
-  return parcels.filter((p) => (key === "natal" ? isNatalParcel(p) : key === "imlek" ? isImlekParcel(p) : p.occasions.includes(key)));
+/**
+ * What makes up a moment's own collection. Imlek is the /imlek page: every
+ * Imlek product, gift boxes (section buah) and parcels, sold out or coming
+ * soon included, like the page itself. Other moments: their tagged parcels.
+ */
+function collectionOf(key: string, parcels: Product[], imlek: Product[]) {
+  if (key === "imlek") return imlek;
+  return parcels.filter((p) => (key === "natal" ? isNatalParcel(p) : p.occasions.includes(key)));
 }
 
 /**
- * Cards linking to the occasion landing pages (/hampers/[momen]). Only moments
+ * Cards linking to the occasion landing pages (/hampers/[momen], /imlek). Only moments
  * with their own collection are shown — a moment without tagged parcels would
  * land on the generic parcel range. Tag parcels in Healthila OS and the card
  * appears by itself.
  */
-export function OtherOccasions({ current, parcels }: { current?: string; parcels: Product[] }) {
+export async function OtherOccasions({ current, parcels }: { current?: string; parcels: Product[] }) {
+  const imlek = current === "imlek" ? [] : (await getProducts()).filter(isImlekProduct);
   const moments = OCCASION_PAGES.filter((p) => p.key !== current)
-    .map((page) => ({ page, items: collectionOf(page.key, parcels) }))
-    .filter((m) => m.items.length > 0);
+    .map((page) => ({ page, items: collectionOf(page.key, parcels, imlek) }))
+    .filter((m) => m.items.length > 0)
+    // During the Imlek campaign its card comes first.
+    .sort((a, b) => Number(imlekSeason() && b.page.key === "imlek") - Number(imlekSeason() && a.page.key === "imlek"));
   if (!moments.length) return null;
   const single = moments.length === 1;
 
@@ -67,7 +75,9 @@ export function OtherOccasions({ current, parcels }: { current?: string; parcels
                     )
                   )}
                   <span className="mt-2 block text-2xl leading-tight font-extrabold sm:text-3xl">{page.h1}</span>
-                  <span className="mt-0.5 block text-sm text-white/85">{items.length} pilihan parcel</span>
+                  <span className="mt-0.5 block text-sm text-white/85">
+                    {items.length} pilihan {page.key === "imlek" ? (items.some((p) => p.section === "parcel") ? "gift box & parcel" : "gift box") : "parcel"}
+                  </span>
                 </span>
                 <span className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-bold text-leaf-900 transition group-hover:bg-sun-300">
                   Lihat koleksi

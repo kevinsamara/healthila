@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getProducts, type Product } from "@/lib/catalog";
 import { DynIcon } from "@/lib/icons";
+import { imlekSeason } from "@/lib/imlek";
 import { OCCASIONS, PRICE_BANDS } from "@/lib/occasions";
 import { displayPrice } from "@/lib/price";
 import type { SectionKey } from "@/lib/site";
@@ -75,6 +76,9 @@ export async function CategoryPage({
   const occasions = config.giftFilters
     ? OCCASIONS.filter((o) => all.some((p) => p.occasions.includes(o.key)))
     : [];
+  // Imlek gift boxes live outside the parcel section, so while no parcel is
+  // ticked Imlek the Imlek chip opens the /imlek page instead of filtering.
+  const imlekChip = config.giftFilters && imlekSeason() && !occasions.some((o) => o.key === "imlek") ? OCCASIONS.find((o) => o.key === "imlek") : undefined;
 
   const href = (change: Partial<Filters>) => {
     const f = { ...filters, ...change };
@@ -152,7 +156,7 @@ export async function CategoryPage({
 
         {config.giftFilters && (
           <div className="mt-4 space-y-3">
-            {occasions.length > 0 && (
+            {(occasions.length > 0 || imlekChip) && (
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <span className="mr-1 text-sm font-semibold text-muted">
                   Momen:
@@ -171,6 +175,12 @@ export async function CategoryPage({
                     {o.label}
                   </Chip>
                 ))}
+                {imlekChip && (
+                  <Chip href="/imlek" active={false} small>
+                    <DynIcon icon={imlekChip.icon} className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+                    {imlekChip.label}
+                  </Chip>
+                )}
               </div>
             )}
             <div className="flex flex-wrap items-center justify-center gap-2">
@@ -206,7 +216,7 @@ export async function CategoryPage({
                 ))}
               </SideGroup>
             )}
-            {config.giftFilters && occasions.length > 0 && (
+            {config.giftFilters && (occasions.length > 0 || imlekChip) && (
               <SideGroup title="Momen">
                 <SideLink href={href({ momen: "" })} active={!momen}>Semua</SideLink>
                 {occasions.map((o) => (
@@ -215,6 +225,12 @@ export async function CategoryPage({
                     {o.label}
                   </SideLink>
                 ))}
+                {imlekChip && (
+                  <SideLink href="/imlek" active={false}>
+                    <DynIcon icon={imlekChip.icon} className="h-4 w-4 shrink-0" />
+                    {imlekChip.label}
+                  </SideLink>
+                )}
               </SideGroup>
             )}
             {config.giftFilters && (
