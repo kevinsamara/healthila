@@ -98,7 +98,7 @@ export default async function Home() {
           fallback={[hotProducts.length && "Produk HOT", bundles.length && "Bundling hemat"].filter(Boolean).join(" & ")}
         />
       )}
-      <HeroCarousel slides={heroSlides(available, slideRows, bundles)} />
+      <HeroCarousel slides={heroSlides(available, slideRows, bundles, all)} />
 
       {/* Category banners */}
       <section className="mx-auto max-w-7xl px-4 py-16">
@@ -185,7 +185,7 @@ function pick(base: Product[], priority: Product[], n: number) {
 }
 
 /** Hero slides, each with its own photos; Healthila OS › Carousel Beranda picks which show and their order. */
-function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[]): HeroSlide[] {
+function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[], all: Product[] = available): HeroSlide[] {
   const photos = (keys: SectionKey[]): HeroPhoto[] =>
     available
       .filter((p) => keys.includes(p.section) && p.photo_url)
@@ -257,7 +257,8 @@ function heroSlides(available: Product[], rows: HeroSlideRow[], bundles: Bundle[
   const base = shown.length ? shown : slides.filter((sl) => sl.key === "parcel");
   // Imlek (lib/imlek) leads from the campaign launch; Tahun Baru (lib/new-year)
   // follows while its window lasts. Either one sends the Natal slide away.
-  const imlek = imlekSeason() ? imlekSlides(available) : [];
+  // Imlek gift boxes are often pre-order (stock 0), so sold-out and coming-soon ones still show here.
+  const imlek = imlekSeason() ? imlekSlides(all) : [];
   const nonNatal = parcels.filter((p) => !natal.includes(p.id));
   const newYear = newYearSeason() ? newYearSlides(available.filter((p) => nonNatal.some((n) => n.id === p.id)), nonNatal, bundles) : [];
   if (!imlek.length && !newYear.length) return base;
@@ -273,9 +274,9 @@ const IMLEK_CTA = "bg-[#e9c46a] text-[#5c0a14] hover:bg-[#f2d88f]";
  * "Imlek" in Healthila OS (lib/imlek); a slide with fewer than two such photos
  * stays hidden.
  */
-function imlekSlides(available: Product[]): HeroSlide[] {
+function imlekSlides(products: Product[]): HeroSlide[] {
   const toPhoto = (p: Product): HeroPhoto => ({ id: p.id, slug: p.slug, name: p.name, photo: p.photo_url! });
-  const imlekItems = available.filter((p) => p.photo_url && isImlekProduct(p));
+  const imlekItems = products.filter((p) => p.photo_url && isImlekProduct(p)).sort((a, b) => Number(b.in_stock) - Number(a.in_stock));
   // Cover: gift boxes and fruit first; corporate: parcels first.
   const cover = [...imlekItems.filter((p) => p.section !== "parcel"), ...imlekItems.filter((p) => p.section === "parcel")].slice(0, 4).map(toPhoto);
   const corporate = [...imlekItems.filter((p) => p.section === "parcel"), ...imlekItems.filter((p) => p.section !== "parcel")].slice(0, 4).map(toPhoto);
