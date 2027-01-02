@@ -16,6 +16,8 @@ export type PlacedOrder = {
   verified: boolean;
   subtotal: number;
   free_shipping_max: number | null;
+  /** healthila-crm 0233: free ongkir Imlek applied. */
+  free_shipping_imlek?: boolean;
   web_order_number: number | null;
   slot: string | null;
   payment: string | null;

@@ -41,3 +41,20 @@ export const isComingSoon = (p: Product) =>
 
 /** Hampers and parcels for Imlek (section parcel). */
 export const isImlekParcel = (p: Product) => p.section === "parcel" && isImlekProduct(p);
+
+/**
+ * Free ongkir Imlek (katalog CNY 2027, healthila-crm 0233): an order with any
+ * Imlek product (isImlekProduct), placed before 1 Feb 2027 WIB, gets ongkir
+ * covered up to Rp 10.000 with no minimum purchase, for delivery by Kurir
+ * Healthila (not instant via ojol or Jatim flat). Same cap as FREEONGKIR, never
+ * stacked. web_place_order applies it; this mirrors it for the cart preview.
+ */
+export const IMLEK_FREE_ONGKIR = { until: "2027-02-01T00:00:00+07:00", lastDayLabel: "31 Januari", max: 10_000 } as const;
+
+export const imlekFreeOngkirOpen = (now = Date.now()) => now < Date.parse(IMLEK_FREE_ONGKIR.until);
+
+/** Ongkir covered for a cart with an Imlek product, given the Kurir Healthila ongkir estimate. */
+export function imlekShippingDiscount(fee: number | null, now = Date.now()): number {
+  if (fee == null || fee <= 0 || !imlekFreeOngkirOpen(now)) return 0;
+  return Math.min(fee, IMLEK_FREE_ONGKIR.max);
+}
